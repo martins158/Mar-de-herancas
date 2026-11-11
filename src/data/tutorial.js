@@ -5,6 +5,8 @@
  * Cada passo recebe (keys, retry): `keys` = { fish: () => 'G', stow: () => 'Q' } para mostrar a
  * tecla configurada; `retry` = true quando o jogador não conseguiu pescar o primeiro peixe e o
  * treino está se repetindo (aí entram as DICAS DE MESTRE). `focus` destaca uma parte da barra.
+ * Os passos do recolher (reelIntro, reelDanger) são pausas de SEGURAR a tecla: o rodapé do painel já
+ * diz "Segure G para continuar" (FishingUI), então o texto não repete essa instrução.
  */
 export const TUTORIAL = {
   // aviso antes do primeiro lançamento: é só um treino
@@ -37,12 +39,12 @@ export const TUTORIAL = {
     retry
       ? {
           title: 'Dica de mestre',
-          text: `Meu pai dizia: não corra atrás do peixe, converse com ele. O ponteiro tem inércia, então NÃO espere ele chegar: dê toques curtos em ${keys.fish()}, como quem puxa um fio. Segurar demais passa direto da zona; soltar demais afrouxa. Olhe para onde a zona VAI, não para onde ela está. Solte a tecla para começar.`,
+          text: `Meu pai dizia: não corra atrás do peixe, converse com ele. O ponteiro tem inércia, então NÃO espere ele chegar: dê toques curtos em ${keys.fish()}, como quem puxa um fio. Segurar demais passa direto da zona; soltar demais afrouxa. Olhe para onde a zona VAI, não para onde ela está.`,
           focus: 'zone',
         }
       : {
           title: 'Recolhendo o peixe',
-          text: `Agora é cabo de guerra. SEGURE ${keys.fish()} para puxar o ponteiro para a direita e SOLTE para ele voltar. Mantenha-o dentro da zona verde: dentro dela, o peixe vem para o barco (barra de baixo). A zona anda de um lado para o outro, e o peixe também puxa. Solte a tecla para começar.`,
+          text: `Agora é cabo de guerra. SEGURE ${keys.fish()} para puxar o ponteiro para a direita e SOLTE para ele voltar. Mantenha-o dentro da zona verde: dentro dela, o peixe vem para o barco (barra de baixo). A zona anda de um lado para o outro, e o peixe também puxa.`,
           focus: 'zone',
         },
 

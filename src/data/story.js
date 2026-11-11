@@ -46,7 +46,7 @@ export const RESCUE = { holdTime: 3.5, maxSpeed: 1.3 };
  * então não dá para ir para trás dela. O main.js ainda aumenta isto, se preciso, para caberem
  * todos os pontos e itens. `warn` = a que distância (u) da parede o aviso aparece.
  */
-export const SEA_BOUNDS = { minX: -51, maxX: 335, minZ: -170, maxZ: 170, warn: 14 };
+export const SEA_BOUNDS = { minX: -51, maxX: 335, minZ: -170, maxZ: 200, warn: 14 }; // maxZ 200: a garrafa do Davi fica em z = 170
 
 /** Avisos do mar. */
 export const SEA_MESSAGES = {

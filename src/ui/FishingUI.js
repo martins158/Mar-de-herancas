@@ -23,7 +23,7 @@ import { TIERS } from '../data/fish.js';
  *   ui.setProgress(0..1);
  *   ui.setHint('texto'); ui.flash('PERFEITO!', 'good' | 'ok' | 'miss' | 'bite');
  *   ui.showResult({ ok, title, subtitle, fish }); ui.hideResult();
- *   ui.showTutorial({ title, text, key, focus }); ui.hideTutorial(); ui.setSlowmo(true|false);
+ *   ui.showTutorial({ title, text, key, focus, hold }); ui.hideTutorial(); ui.setSlowmo(true|false);
  *   ui.hideGauge(); ui.hideAll(); ui.dispose();
  */
 
@@ -276,11 +276,12 @@ export class FishingUI {
 
   // ---------- tutorial ----------
 
-  /** Painel do tutorial (o jogo está pausado): `focus` destaca a zona da barra. */
-  showTutorial({ title, text, key, focus = '' }) {
+  /** Painel do tutorial (o jogo está pausado): `focus` destaca a zona da barra; `hold` pede para segurar a tecla em vez de apertar. */
+  showTutorial({ title, text, key, focus = '', hold = false }) {
     this.el.tutTitle.textContent = title;
     this.el.tutText.textContent = text;
-    this.el.tutCont.textContent = `Pressione ${key} para continuar`;
+    // hold = pausa que só continua quando o jogador SEGURA a tecla (as do recolher)
+    this.el.tutCont.textContent = hold ? `Segure ${key} para continuar` : `Pressione ${key} para continuar`;
     this.el.tut.hidden = false;
     if (focus) this.el.gauge.dataset.focus = focus;
   }

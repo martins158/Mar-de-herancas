@@ -1,10 +1,11 @@
 // src/ui/MainMenu.js
 import { ACTION_LABELS, RENDER_SCALES, formatKey } from '../state/Settings.js';
+import { menuSceneSvg } from './MenuScene.js';
 
 /**
  * MainMenu
- * Tela inicial em DOM: o oceano 3D continua renderizando por trás e o menu
- * o desfoca com `backdrop-filter: blur`. Botões centralizados:
+ * Tela inicial em DOM com fundo animado (`MenuScene`: o barco cruza o porto e a
+ * ilha, o sol se põe e a lua sobe). Botões centralizados:
  *   Jogar · Configurações (volume, resolução, controles e teclas)
  *
  * As teclas são remapeáveis: clique no botão da tecla e aperte a nova
@@ -55,6 +56,9 @@ const CSS = `
 .mdh-range { flex: 1; min-width: 160px; accent-color: #ffd9a0; }
 .mdh-keys { display: grid; grid-template-columns: 1fr auto auto; gap: 8px 10px; align-items: center; }
 .mdh-keys .head { font-size: 13px; opacity: 0.65; text-align: center; }
+.mdh-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
+.mdh-art svg { display: block; width: 100%; height: 100%; }
+.mdh-menu > :not(.mdh-art) { position: relative; z-index: 1; }
 `;
 
 function h(tag, className, text) {
@@ -75,6 +79,9 @@ export class MainMenu {
     document.head.appendChild(this._style);
 
     this.root = h('div', 'mdh-menu');
+    this.art = h('div', 'mdh-art');
+    this.art.innerHTML = menuSceneSvg();
+    this.root.appendChild(this.art);
     this.root.appendChild(h('h1', 'mdh-title', 'Mar de Heranças'));
     this.root.appendChild(h('p', 'mdh-sub', 'Uma travessia pelo velho mar'));
 

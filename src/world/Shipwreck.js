@@ -181,20 +181,20 @@ export class Shipwreck {
     const glowTex = glowTexture();
     this._textures.push(glowTex);
     this.glow = new THREE.Sprite(
-      new THREE.SpriteMaterial({ map: glowTex, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
+      new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.08, depthWrite: false, blending: THREE.AdditiveBlending, fog: false })
     );
-    this.glow.scale.set(5, 5, 1);
+    this.glow.scale.set(4, 4, 1);
     this.glow.position.set(0, 6.5, 0);
     this.mast.add(this.glow);
     this._materials.push(this.glow.material);
 
-    this.light = new THREE.PointLight(0xff3a2a, 0, 45, 1.6);
+    this.light = new THREE.PointLight(0xff3a2a, 0, 35, 1.6);
     this.light.position.set(0, 6.5, 0);
     this.mast.add(this.light);
 
     // facho fraco e alto, para ser visto de longe
     const beamMat = new THREE.MeshBasicMaterial({
-      color: 0xff4a35, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
+      color: 0xff4a35, transparent: true, opacity: 0.06, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     });
     this._materials.push(beamMat);
     this.beam = this._mesh(new THREE.CylinderGeometry(0.6, 3, 90, 12, 1, true), beamMat, this.group, 0, 45, 0);
@@ -243,10 +243,10 @@ export class Shipwreck {
     // três piscadas curtas e uma pausa (a cada 2,6 s)
     const t = elapsed % 2.6;
     const on = t < 0.2 || (t > 0.45 && t < 0.65) || (t > 0.9 && t < 1.1);
-    const level = on ? 1 : 0.1;
+    const level = on ? 0.7 : 0.08; // piscada mais discreta (a bússola já guia)
     this.glow.material.opacity += (level - this.glow.material.opacity) * 0.35;
-    this.light.intensity = this.glow.material.opacity * 3;
-    this.beam.material.opacity = 0.05 + 0.1 * this.glow.material.opacity;
+    this.light.intensity = this.glow.material.opacity * 1.6;
+    this.beam.material.opacity = 0.03 + 0.05 * this.glow.material.opacity;
   }
 
   dispose() {

@@ -176,8 +176,7 @@ export class FishingSystem {
   _pauseWith(step, onResume, { hold = false } = {}) {
     const data = TUTORIAL[step](this.keys, this._retry);
     this._pause = { onResume, hold, shown: 0, armed: false, heldFor: 0 };
-    const text = hold && data.text ? `${data.text} Para continuar, SEGURE ${this.keys.fish()} (não precisa soltar).` : data.text;
-    this.ui.showTutorial({ ...data, text, key: this.keys.fish() });
+    this.ui.showTutorial({ ...data, key: this.keys.fish(), hold }); // o painel diz "Segure G" quando hold
     this.input.consumeFishPress();
     this.input.consumeFishRelease();
   }
