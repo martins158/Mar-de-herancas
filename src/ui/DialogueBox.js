@@ -71,8 +71,9 @@ function el(tag, className, text) {
 }
 
 export class DialogueBox {
-  constructor({ settings = null } = {}) {
+  constructor({ settings = null, audio = null } = {}) {
     this.settings = settings;
+    this.audio = audio; // AudioSystem (opcional): tique da máquina de escrever e passar fala
     this._open = false;
     this._lines = [];
     this._index = 0;
@@ -136,6 +137,7 @@ export class DialogueBox {
     }
 
     if (this._index < this._lines.length - 1) {
+      this.audio?.play('advance');
       this._index++;
       this._startLine();
       return;
@@ -159,6 +161,7 @@ export class DialogueBox {
       if (this._timer < wait) break;
       this._timer -= wait;
       this._shown++;
+      if (this._shown % 2 === 0 && char !== ' ' && char !== '\n') this.audio?.play(this._isYou ? 'tickYou' : 'tick');
       if (this._shown >= this._fullText.length) {
         this._renderText();
         this._finishTyping();
@@ -196,6 +199,7 @@ export class DialogueBox {
     const line = this._lines[this._index];
     const speaker = line.speaker ?? this._name;
     const isYou = speaker === YOU;
+    this._isYou = isYou;
 
     this._fullText = line.text;
     this._shown = 0;

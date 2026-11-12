@@ -79,7 +79,8 @@ const rand = (min, max) => min + Math.random() * (max - min);
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 
 export class FishingSystem {
-  constructor({ input, sailor, rig, ui, ocean = null, boat, keys = null, tutorial = null, spotId = 'primeira-boia', onCatch = null }) {
+  constructor({ input, sailor, rig, ui, ocean = null, boat, keys = null, tutorial = null, spotId = 'primeira-boia', onCatch = null, audio = null }) {
+    this.audio = audio; // AudioSystem (opcional): sons da pesca
     this.onCatch = onCatch; // ({ fish, kg }) => texto extra do cartão (ex.: "Peixes 2/4") ou null
     this._exitAfterResult = false;
     this.keys = keys ?? { fish: () => 'G', stow: () => 'Q' };
@@ -134,6 +135,7 @@ export class FishingSystem {
   _setPhase(phase) {
     this.phase = phase;
     this._timer = 0;
+    this.audio?.fishingPhase(phase);
   }
 
   // ---------- helpers ----------
@@ -286,6 +288,7 @@ export class FishingSystem {
     this._power = clamp01(this._power + delta / CHARGE_TIME);
     this.sailor.setCharge(this._power);
     this.ui.setPower(this._power);
+    this.audio?.setCharge(this._power);
 
     if (this.input.consumeFishRelease() || !this.input.fishHeld) {
       this.input.consumeFishRelease();
@@ -314,10 +317,12 @@ export class FishingSystem {
       target.y = this.rig.ocean ? this.rig.ocean.getHeightAt(target.x, target.z) : 0;
       const flight = 0.55 + this._castDistance * 0.018;
       this.rig.launch(this.sailor.getRodTip(this._tmpTip), target, flight);
+      this.audio?.play('cast');
       this._cast = { x: target.x, z: target.z, lateral };
     }
 
     if (this.rig.consumeLanded()) {
+      this.audio?.play('splash');
       this.sailor.setMode('wait');
       this.ui.setHint('Aguarde o peixe fisgar...');
       this._waitTotal = rand(WAIT_RANGE[0], WAIT_RANGE[1]);
@@ -473,6 +478,8 @@ export class FishingSystem {
       else r.waitRelease = false;
     }
 
+    this.audio?.setReel(held);
+
     // a zona de puxe vai para a esquerda e para a direita, de forma aleatória e suave
     const z = r.zone;
     z.timer -= delta;
@@ -552,6 +559,7 @@ export class FishingSystem {
   // ---------- resultado ----------
 
   _finish(caught, message = '') {
+    this.audio?.play(caught ? 'catch' : 'lost');
     this.ui.hideGauge();
     this.sailor.setCrank(false);
     this.sailor.setTension(0);

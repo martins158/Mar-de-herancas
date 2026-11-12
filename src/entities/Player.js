@@ -450,7 +450,7 @@ export class Player {
         this.mesh.rotation.y += turnAxis * this.turnSpeed * delta;
       }
 
-      const moveAxis = this.input.getMoveAxis();
+      const moveAxis = Math.max(0, this.input.getMoveAxis()); // o barco só anda para frente (sem ré)
       if (moveAxis !== 0) {
         this._forward
           .set(0, 0, -1)

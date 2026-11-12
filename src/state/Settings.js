@@ -19,7 +19,6 @@ const STORAGE_KEY = 'mardeherancas:settings';
 
 export const DEFAULT_KEYMAP = {
   forward: ['KeyW', 'ArrowUp'],
-  backward: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   interact: ['KeyE', 'Space'],
@@ -30,7 +29,6 @@ export const DEFAULT_KEYMAP = {
 
 export const ACTION_LABELS = {
   forward: 'Avançar',
-  backward: 'Ré',
   left: 'Esquerda',
   right: 'Direita',
   interact: 'Interagir / conversar / avançar diálogo',

@@ -17,6 +17,10 @@
  *   4. A ILHA DA LANTERNA (Sprint 6): chegar ao aro abre a cena de chegada (flag 'island-reached');
  *      a cabana do avô (flag 'cabin-read') tem o diário e o segredo; a água da ilha tem os
  *      peixes lendários (pescar aqui marca a flag 'island-fished'; ainda sem efeito: pesa no final).
+ *   5. A VOLTA PARA CASA (Sprint 7, começo): lida a cabana ('cabin-read'), o Dutra pede para voltar ao porto
+ *      (cena `dutraHome`, flag 'dutra-home'); a bússola passa para o ponto 'porto-casa'; chegar lá com ele
+ *      a bordo abre a cena `homecoming` (animação do cais em ui/HomecomingScene.js) e marca 'home-returned'.
+ *      O desfecho (os 3 finais) ainda não existe: o objetivo só diz que falta decidir o que contar.
  *
  * O mar não é aberto 100%: SEA_BOUNDS é uma parede invisível (systems/SeaBounds.js) e,
  * perto dela, o jogo mostra SEA_MESSAGES.wrongWay.
@@ -36,6 +40,8 @@ export const POINTS = [
   { id: 'ilha-lanterna', name: 'Ilha da Lanterna', position: [280, 0, -100], radius: 34, beacon: true, active: false },
   // o naufrágio (world/Shipwreck.js desenha o casco no centro do aro)
   { id: 'esperanca-ii', name: 'Esperança II', position: [250, 0, 30], radius: 14, active: false },
+  // a volta para casa: o aro fica ao lado do cais do porto (onde o barco nasce); só aparece depois do pedido do Dutra
+  { id: 'porto-casa', name: 'Porto', position: [0, 0, 0], radius: 16, active: false },
 ];
 
 /** Regra do resgate (systems/RescueSystem.js): segundos parado dentro do aro e velocidade máxima (u/s) que ainda conta como parado. */
@@ -130,6 +136,40 @@ export const SCENES = {
     ],
   },
 
+  // o Dutra pede para voltar (RASCUNHO em tom grave, para o Matheus aprovar). Toca logo depois do diário.
+  // Fala sem `speaker` = a do Dutra (nome da cena); as do jogador usam YOU.
+  // Fatos novos (não aprovados): o Dutra não pisa no porto há muito tempo, quer contar à Iracema o que viu e não sabe quanto tempo lhe resta.
+  dutraHome: {
+    name: 'Capitão Dutra',
+    lines: [
+      { speaker: YOU, text: 'Fecho a porta da cabana. O caderno fica onde estava. Ele escreveu para quem chegasse, não para quem levasse.' },
+      { speaker: YOU, text: 'No barco, o Dutra não olha para a torre. Olha para a água, na direção do porto.' },
+      { text: 'Leu tudo?' },
+      { speaker: YOU, text: 'Li.' },
+      { text: 'Ele não escreveu o meu nome. Nem o do Nilo. Quem carrega sozinho não aponta ninguém.' },
+      { text: 'Rapaz. Me leve para casa.' },
+      { speaker: YOU, text: 'Para o porto? Lá ninguém sabe que o senhor está vivo.' },
+      { text: 'Tem uma mulher que acende um lampião todo fim de tarde. Eu vi o que ela perdeu passar por mim e fiquei calado. Quero dizer isso olhando para ela. O mar já ouviu demais de mim.' },
+      { text: 'Não sei quanto tempo me sobra. Não quero gastar o resto aqui.' },
+      { speaker: YOU, text: 'A ilha fica para trás, com a luz acesa. Ninguém a acendeu agora. Viro a proa para casa.' },
+    ],
+  },
+
+  // a chegada ao cais, por cima da animação de ui/HomecomingScene.js (RASCUNHO em tom grave).
+  // O jogador chega com o Dutra a bordo; a Iracema espera com o lampião. Sem `speaker` = o Dutra.
+  homecoming: {
+    name: 'Capitão Dutra',
+    lines: [
+      { speaker: YOU, text: 'O porto aparece menor do que eu lembrava. Menos fumaça nas chaminés do que eu lembrava. E na ponta do cais, um lampião ainda aceso em plena manhã.' },
+      { speaker: YOU, text: 'Dona Iracema está de pé ao lado do lampião, como se tivesse passado a noite ali. E todas as outras.' },
+      { text: 'Pare aqui. Deixe que ela veja o barco primeiro.' },
+      { speaker: YOU, text: 'O Dutra se levanta devagar, apoiado no banco. Pela primeira vez desde o naufrágio, fica de pé.' },
+      { text: 'Agora é comigo. Eu conto o que vi, olhando para ela. O resto é seu.' },
+      { speaker: YOU, text: 'O resto. Atrás de mim, a ilha continua acesa, sem saber quem a olha. À minha frente, o porto espera por uma resposta.' },
+      { speaker: YOU, text: 'Minha mãe pediu: o que você achar lá fora, conta pra mim. Eu achei. Falta decidir o quanto eu conto.' },
+    ],
+  },
+
   // chegada à ilha sem o Dutra (não acontece mais pelo fluxo normal; mantida por compatibilidade)
   islandPlaceholder: {
     name: 'Ilha da Lanterna',
@@ -157,6 +197,9 @@ export const OBJECTIVES = {
   goIslandDutra: () => ({ title: 'Ilha da Lanterna', text: 'O Capitão Dutra está a bordo. Siga a bússola até a luz que nunca apaga.' }),
   islandHere: () => ({ title: 'Ilha da Lanterna', text: 'A luz está aqui.' }),
   cabin: ({ interactKey }) => ({ title: 'Ilha da Lanterna', text: `Há uma cabana na praia. Chegue perto do cais e pressione ${interactKey}.` }),
+  goHome: () => ({ title: 'Voltar para casa', text: 'O Capitão Dutra pediu para voltar ao porto. Siga a bússola.' }),
+  homeDone: () => ({ title: 'Porto', text: 'Você voltou. Falta decidir o que contar.' }),
+  // (sem uso desde a volta para casa: a pesca na ilha virou uma tentação opcional, sem objetivo no cartão)
   islandFish: ({ fishKey }) => ({ title: 'Ilha da Lanterna', text: `A água daqui tem peixes que o porto nunca viu. O pacto diz para não pescar aqui (${fishKey}).` }),
 };
 
