@@ -16,6 +16,7 @@ import * as THREE from 'three';
  * Pontos podem ser passados como lista: { id, name, position, radius?, beacon?, active? }.
  * `active: false` = escondido e ignorado até pois.setActive(id, true).
  * `beacon: true` = uma luz alta e fraca, visível de longe (a Ilha da Lanterna).
+ * `color` (opcional, número 0xRRGGBB) = tom do aro e da luz; padrão dourado (a Ilha Final usa um tom pálido).
  *
  * Uso:
  *   const pois = new PointsOfInterest();
@@ -82,8 +83,9 @@ export class PointsOfInterest {
     geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     geometry.setIndex(indices);
 
+    const baseColor = options.color ?? 0xffd27a;
     const ringMaterial = new THREE.MeshBasicMaterial({
-      color: 0xffd27a,
+      color: baseColor,
       transparent: true,
       opacity: 0.45,
       depthWrite: false,
@@ -98,7 +100,7 @@ export class PointsOfInterest {
     let beam = null;
     if (options.beacon) {
       const beamMaterial = new THREE.MeshBasicMaterial({
-        color: 0xffe2a0,
+        color: options.color ?? 0xffe2a0,
         transparent: true,
         opacity: 0.1,
         depthWrite: false,
@@ -115,6 +117,7 @@ export class PointsOfInterest {
       id,
       name,
       radius,
+      baseColor,
       active: options.active ?? true,
       _beam: beam,
       position: new THREE.Vector3(position.x, 0, position.z),
@@ -184,12 +187,12 @@ export class PointsOfInterest {
     return nearest;
   }
 
-  /** Atualiza a cor do aro: visitado = verde e mais discreto. */
+  /** Atualiza a cor do aro: visitado = verde e mais discreto; senão, a cor do ponto (padrão dourado). */
   refresh(isVisited) {
     for (const point of this.points) {
       const visited = isVisited(point.id);
       const { ringMaterial } = point._materials;
-      ringMaterial.color.set(visited ? 0x6fe08a : 0xffd27a);
+      ringMaterial.color.set(visited ? 0x6fe08a : point.baseColor);
       ringMaterial.opacity = visited ? 0.2 : 0.45;
     }
   }

@@ -25,11 +25,12 @@ import { FishingSystem } from './systems/FishingSystem.js';
 import { BoatCollider } from './systems/BoatCollider.js';
 import { FishingUI } from './ui/FishingUI.js';
 import { dampFactor } from './utils/MathUtils.js';
-import { FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
+import { FISH_GOAL, FINAL_FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
 import { SEA_ITEMS, ITEMS_BY_ID } from './data/items.js';
 import { SeaItems } from './world/SeaItems.js';
 import { Shipwreck } from './world/Shipwreck.js';
 import { LanternIsland, lanternIslandConfig } from './world/LanternIsland.js';
+import { FinalIsland } from './world/FinalIsland.js';
 import { RescueSystem } from './systems/RescueSystem.js';
 import { SeaBounds } from './systems/SeaBounds.js';
 import { AudioSystem } from './systems/AudioSystem.js';
@@ -39,6 +40,7 @@ import { BottleScene } from './ui/BottleScene.js';
 import { ItemCard } from './ui/ItemCard.js';
 import { CabinScene } from './ui/CabinScene.js';
 import { HomecomingScene } from './ui/HomecomingScene.js';
+import { GrandfatherScene } from './ui/GrandfatherScene.js';
 
 /*
  * Fluxo do jogo (GameState.phase):
@@ -60,7 +62,11 @@ import { HomecomingScene } from './ui/HomecomingScene.js';
  *               onde se pesca os peixes lendários (spotId 'ilha-lanterna')
  *               Lida a cabana, o Dutra pede para voltar para casa (cena `dutraHome`, flag 'dutra-home'):
  *               a bússola aponta para o porto ('porto-casa') e, ao chegar, a cena `homecoming`
- *               (HomecomingScene, o cais à noite) marca 'home-returned'. O desfecho ainda não existe
+ *               (HomecomingScene, o cais à noite) marca 'home-returned'. O Dutra fica no porto.
+ *               Sprint 10 (RASCUNHO): depois da volta aparece a Ilha Final ('ilha-final', FinalIsland): chegar lá abre a
+ *               cena `finalArrival` ('final-reached'); pescando FINAL_FISH_GOAL peixes na água dela ('final-fish-N') o avô
+ *               aparece (GrandfatherScene: ele anda até o cais, o abraço e a partida dos dois, flag 'grandfather-met').
+ *               Os 3 finais ainda não existem
  *   'won'     → não dispara mais: a zona de pesca não é um objetivo de vitória
  */
 
@@ -104,6 +110,12 @@ const lantern = new LanternIsland({ position: [lanternPos[0], lanternPos[2]] });
 lantern.addTo(sceneManager.scene);
 collider.addObstacles(lantern.getObstacles());
 
+// a Ilha Final (Sprint 10): aparece depois da volta ao porto; é onde o avô espera
+const finalPos = POINTS.find((p) => p.id === 'ilha-final').position;
+const finalIsland = new FinalIsland({ position: [finalPos[0], finalPos[2]] });
+finalIsland.addTo(sceneManager.scene);
+collider.addObstacles(finalIsland.getObstacles());
+
 // parede invisível do mar (data/story.js): não dá para ir para trás da ilha do porto nem para o nada;
 // o retângulo cresce sozinho se algum ponto ou item do mar ficar fora dele
 const bounds = new SeaBounds(SEA_BOUNDS);
@@ -133,6 +145,13 @@ const spot = pois.getById('primeira-boia');
 const island = pois.getById('ilha-lanterna');
 const wreckPoint = pois.getById('esperanca-ii');
 const homePoint = pois.getById('porto-casa'); // a volta para casa (depois do pedido do Dutra)
+const finalPoint = pois.getById('ilha-final'); // a ilha final (depois da volta ao porto)
+/** Quantos peixes já foram pescados na água da ilha final (flags 'final-fish-1'...: sobrevivem ao recarregar com ?manter). */
+const finalFishCount = () => {
+  let n = 0;
+  for (let i = 1; i <= FINAL_FISH_GOAL; i++) if (gameState.hasFlag(`final-fish-${i}`)) n++;
+  return n;
+};
 const SPOT_RADIUS = spot.radius; // o mesmo raio do aro (PointsOfInterest)
 
 // naufrágio do Esperança II (aparece depois do bilhete) e o resgate do Capitão Dutra
@@ -152,18 +171,22 @@ function applyStage() {
   const home = gameState.hasFlag('home-returned');
   pois.setActive('ilha-lanterna', rescued && !wantsHome); // a ilha continua lá (LanternIsland), só o aro e o facho saem
   pois.setActive('porto-casa', wantsHome && !home);
+  const met = gameState.hasFlag('grandfather-met');
+  pois.setActive('ilha-final', home && !met); // depois da volta ao porto o aro e a luz pálida da ilha final aparecem
+  finalIsland.setActive(home); // a ilha continua lá depois do reencontro
   wreck.setActive(noteFound);
   wreck.setRescued(rescued);
   lantern.setActive(rescued); // a ilha e a luz dela só aparecem quando ela vira o destino
-  captain?.setVisible(rescued);
+  captain?.setVisible(rescued && !home); // o Dutra desce no porto
   seaItems.refresh((id) => gameState.hasCollected(id), (flag) => gameState.hasFlag(flag));
 }
 applyStage();
 
-/** Destino da bússola agora: boia → naufrágio (até resgatar o Dutra) → ilha → porto (depois do pedido do Dutra). */
+/** Destino da bússola agora: boia → naufrágio (até resgatar o Dutra) → ilha → porto (depois do pedido do Dutra) → ilha final (depois da volta). */
 const currentTarget = () => {
   if (!gameState.hasFlag('note-found')) return spot;
   if (!gameState.hasFlag('dutra-rescued')) return wreckPoint;
+  if (gameState.hasFlag('home-returned')) return finalPoint;
   return gameState.hasFlag('dutra-home') ? homePoint : island;
 };
 const distTo = (p, pos) => Math.hypot(p.position.x - pos.x, p.position.z - pos.z);
@@ -174,10 +197,10 @@ const keyName = (action) => formatKey(settings.keymap[action].find(Boolean));
 // cartão de objetivo do HUD: textos em data/story.js (a assinatura inclui o nº de peixes)
 let currentObjective = null;
 function setObjective(key) {
-  const signature = key ? `${key}:${gameState.fishCaught}` : null;
+  const signature = key ? `${key}:${gameState.fishCaught}:${finalFishCount()}` : null;
   if (signature === currentObjective) return;
   currentObjective = signature;
-  const data = key ? OBJECTIVES[key]({ n: gameState.fishCaught, goal: FISH_GOAL, fishKey: keyName('fish'), interactKey: keyName('interact') }) : null;
+  const data = key ? OBJECTIVES[key]({ n: gameState.fishCaught, goal: FISH_GOAL, finalN: finalFishCount(), finalGoal: FINAL_FISH_GOAL, fishKey: keyName('fish'), interactKey: keyName('interact') }) : null;
   hud.setObjective(data?.title ?? null, data?.text ?? null);
 }
 
@@ -188,6 +211,26 @@ function playScene(id, onClose, custom = null) {
   input.reset();
   hud.setPrompt(null);
   dialogue.open({ name: scene.name, lines: scene.lines, onClose });
+}
+
+/**
+ * O reencontro com o avô (Sprint 10): a cena animada abre junto das falas `grandfather` (ele sai da névoa e chega ao cais);
+ * ao fechá-las, o abraço e as falas `grandfatherHug`; ao fechá-las, o barco parte com os dois e a cena fecha.
+ * As trocas passam por timers da própria cena (não abrem um diálogo de dentro do onClose do outro).
+ */
+function startGrandfatherScene() {
+  grandScene.open();
+  playScene('grandfather', () => {
+    grandScene.hug(() => {
+      playScene('grandfatherHug', () => {
+        grandScene.depart(() => {
+          grandScene.close();
+          gameState.setFlag('grandfather-met');
+          applyStage(); // o aro e a luz da ilha final saem
+        });
+      });
+    });
+  });
 }
 
 const isVisited = (id) => gameState.hasVisited(id);
@@ -217,6 +260,7 @@ captain.setVisible(gameState.hasFlag('dutra-rescued'));
 const fishUI = new FishingUI();
 const rig = new FishingRig({ ocean });
 rig.addTo(sceneManager.scene);
+let fishingAtFinal = false; // a pescaria em andamento é na água da ilha final (os peixes de lá contam para o avô aparecer)
 const fishing = new FishingSystem({
   input, sailor, rig, ui: fishUI, ocean, boat: player.mesh, audio,
   keys: { fish: () => keyName('fish'), stow: () => keyName('stow') },
@@ -228,6 +272,13 @@ const fishing = new FishingSystem({
     if (fish.tier === 'lendario') {
       gameState.setFlag('island-fished'); // pescou na água da ilha (quebrou o pacto): vai pesar no final
       return 'Ilha da Lanterna';
+    }
+    if (fishingAtFinal && gameState.hasFlag('final-reached') && !gameState.hasFlag('grandfather-met')) {
+      const c = finalFishCount();
+      if (c < FINAL_FISH_GOAL) gameState.setFlag(`final-fish-${c + 1}`); // salvo: vale ao recarregar com ?manter
+      const total = Math.min(c + 1, FINAL_FISH_GOAL);
+      if (total >= FINAL_FISH_GOAL) fishing.endSessionAfterResult(); // o avô aparece (cena pendente, mais abaixo)
+      return `Peixes ${total}/${FINAL_FISH_GOAL}`;
     }
     if (n >= FISH_GOAL && !gameState.hasFlag('note-found')) {
       fishing.endSessionAfterResult(); // sai da pesca depois do cartão
@@ -274,6 +325,8 @@ const rescueBar = new RescueBar(); // progresso do resgate (topo da tela)
 const itemCard = new ItemCard({ settings }); // relíquia recolhida: cartão com o desenho
 const cabinScene = new CabinScene(); // interior da cabana do avô: tela cheia, animado (fica sob a caixa de diálogo)
 const homeScene = new HomecomingScene({ onClick: () => { if (dialogue.isOpen) dialogue.advance(); } }); // o cais de manhã na volta para casa: tela cheia, animado, clicável (também sob a caixa de diálogo)
+
+const grandScene = new GrandfatherScene({ onClick: () => { if (dialogue.isOpen) dialogue.advance(); } }); // o reencontro com o avô: tela cheia, animado, clicável (também sob a caixa de diálogo)
 
 const dialogue = new DialogueBox({ settings, audio });
 cabinScene.root.addEventListener('click', () => { if (cabinScene.isOpen && dialogue.isOpen) dialogue.advance(); }); // clicar na cabana também avança o diário
@@ -359,6 +412,7 @@ engine.start((delta, elapsed) => {
   pois.update(elapsed, ocean);
   wreck.update(elapsed);
   lantern.update(elapsed);
+  finalIsland.update(elapsed);
 
   const { phase } = gameState;
 
@@ -367,7 +421,7 @@ engine.start((delta, elapsed) => {
     phase,
     speed: boatSpeed,
     fishing: fishing.active,
-    scene: cabinScene.isOpen ? 'cabin' : homeScene.isOpen ? 'home' : null,
+    scene: cabinScene.isOpen ? 'cabin' : homeScene.isOpen || grandScene.isOpen ? 'home' : null,
     mood: homeScene.isOpen || gameState.hasFlag('home-returned') ? 'home' : gameState.hasFlag('island-reached') ? 'island' : phase === 'sailing' ? 'sea' : 'harbor',
   });
 
@@ -471,6 +525,20 @@ engine.start((delta, elapsed) => {
     return;
   }
 
+  // o reencontro está na tela e não há fala aberta (o abraço, a partida): o barco só boia
+  if (grandScene.isOpen) {
+    rescueBar.hide();
+    input.consumeInteract();
+    input.consumeJournal();
+    player.float(delta);
+    hud.setPrompt(null);
+    setObjective(null);
+    compass.update(delta, boatPos, null);
+    followCamera.update(delta);
+    skybox.update(sceneManager.camera.position);
+    return;
+  }
+
   // modo de pesca: o barco fica parado; senão, navega e esbarra nos sólidos
   if (!fishing.active) {
     player.update(delta);
@@ -483,10 +551,13 @@ engine.start((delta, elapsed) => {
   // parado na zona (ou, depois da chegada, na água da ilha): a tecla de pescar entra no modo de pescaria
   const islandReached = gameState.hasFlag('island-reached');
   const inIslandWater = islandReached && distTo(island, boatPos) <= island.radius;
-  const canFish = (inSpot || inIslandWater) && !fishing.active && !transitioning;
+  const inFinalWater =
+    gameState.hasFlag('final-reached') && !gameState.hasFlag('grandfather-met') && distTo(finalPoint, boatPos) <= finalPoint.radius;
+  const canFish = (inSpot || inIslandWater || inFinalWater) && !fishing.active && !transitioning;
   if (canFish) {
     if (input.consumeFishPress()) {
-      fishing.spotId = inIslandWater ? 'ilha-lanterna' : 'primeira-boia'; // decide os peixes (data/fish.js)
+      fishing.spotId = inIslandWater ? 'ilha-lanterna' : 'primeira-boia'; // decide os peixes (data/fish.js); a ilha final usa os da Primeira Boia
+      fishingAtFinal = inFinalWater && !inIslandWater;
       fishing.start();
     }
   } else if (!fishing.active) {
@@ -544,7 +615,10 @@ engine.start((delta, elapsed) => {
   // lido o diário do avô, o Dutra pede para voltar para casa (também vale se recarregar com ?manter no meio)
   if (!pendingScene && gameState.hasFlag('cabin-read') && !gameState.hasFlag('dutra-home')) pendingScene = 'dutraHome';
 
-  // a pesca terminou e há uma cena esperando (o bilhete do avô, o pedido do Dutra)
+  // pescados os peixes da ilha final, o avô aparece (também vale se recarregar com ?manter no meio)
+  if (!pendingScene && finalFishCount() >= FINAL_FISH_GOAL && !gameState.hasFlag('grandfather-met')) pendingScene = 'grandfather';
+
+  // a pesca terminou e há uma cena esperando (o bilhete do avô, o pedido do Dutra, o reencontro)
   if (pendingScene && !fishing.active && !transitioning && !dialogue.isOpen) {
     const id = pendingScene;
     pendingScene = null;
@@ -558,6 +632,8 @@ engine.start((delta, elapsed) => {
         gameState.setFlag('dutra-home'); // a bússola passa para o porto
         applyStage();
       });
+    } else if (id === 'grandfather') {
+      startGrandfatherScene();
     }
   }
 
@@ -585,6 +661,13 @@ engine.start((delta, elapsed) => {
     playScene(gameState.hasFlag('dutra-rescued') ? 'islandDutra' : 'islandPlaceholder', () => gameState.setFlag('island-reached'));
   }
 
+  // chegou ao aro da ilha final: as falas de chegada (depois dela, pescar até o avô aparecer)
+  if (target === finalPoint && inTarget && !gameState.hasFlag('final-reached') && !fishing.active && !dialogue.isOpen && !transitioning) {
+    gameState.setFlag('final-reached');
+    gameState.visitIsland(finalPoint.id); // o aro fica verde e discreto
+    playScene('finalArrival');
+  }
+
   // chegou ao porto com o Dutra a bordo: a cena da volta (cais animado por baixo das falas)
   if (target === homePoint && inTarget && !gameState.hasFlag('home-returned') && !fishing.active && !dialogue.isOpen && !transitioning) {
     homeScene.open();
@@ -602,7 +685,9 @@ engine.start((delta, elapsed) => {
       if (!gameState.hasFlag('dutra-rescued')) objective = inTarget ? 'wreckHere' : 'goWreck';
       else if (!gameState.hasFlag('island-reached')) objective = inTarget ? 'islandHere' : 'goIslandDutra';
       else if (!gameState.hasFlag('cabin-read')) objective = 'cabin';
-      else objective = gameState.hasFlag('home-returned') ? 'homeDone' : 'goHome';
+      else if (!gameState.hasFlag('home-returned')) objective = 'goHome';
+      else if (gameState.hasFlag('grandfather-met')) objective = 'finalDone';
+      else objective = gameState.hasFlag('final-reached') ? 'finalFish' : 'goFinal';
     }
     else if (inSpot) objective = 'fish';
     else objective = gameState.fishCaught === 0 ? 'goFishing' : 'backFishing';
@@ -614,7 +699,7 @@ engine.start((delta, elapsed) => {
   ocean.setPetrol(petrol);
 
   // bússola: aponta para o destino atual (some enquanto pesca e dentro do aro)
-  const showCompass = !fishing.active && !inTarget;
+  const showCompass = !fishing.active && !inTarget && !gameState.hasFlag('grandfather-met');
   compass.update(delta, boatPos, showCompass ? target.position : null);
 
   if (fishing.active) {

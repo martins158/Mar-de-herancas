@@ -39,7 +39,7 @@ export const MIX = {
   sea: 0.5,
   wash: 0.32,
   wind: 0.2,
-  wake: 0.22,
+  wake: 0.08, // esteira do barco (era 0.22: alta demais)
   fire: 0.1,
   hum: 0.05,
   pad: 0.11,
@@ -131,7 +131,7 @@ export class AudioSystem {
       sea: this._loop('brown', 'lowpass', 420, 0.7),
       wash: this._loop('pink', 'bandpass', 900, 0.6),
       wind: this._loop('pink', 'bandpass', 500, 2.2),
-      wake: this._loop('white', 'highpass', 1600, 0.7),
+      wake: this._loop('pink', 'bandpass', 1100, 0.5), // ruído rosa e mais grave: espuma macia, não chiado
       fire: this._loop('pink', 'highpass', 3500, 0.7),
     };
 
@@ -245,7 +245,7 @@ export class AudioSystem {
     set(this.L.wash.g.gain, MIX.wash * (cabin ? 0.05 : home ? 0.9 : sailing ? 0.7 : 0.5) * (0.3 + 0.7 * swell));
     set(this.L.wind.g.gain, MIX.wind * (cabin ? 0.1 : sailing ? 0.35 + 0.65 * sp : 0.3));
     set(this.L.wind.f.frequency, 450 + 250 * sp + 120 * Math.sin(now * 0.31), 0.8);
-    set(this.L.wake.g.gain, sailing && !fishing && !st.scene ? MIX.wake * sp : 0, 0.3);
+    set(this.L.wake.g.gain, sailing && !fishing && !st.scene ? MIX.wake * sp * sp : 0, 0.6); // sobe com o quadrado da velocidade: devagar quase não se ouve
     set(this.L.fire.g.gain, cabin ? MIX.fire : 0, 0.6);
     set(this.hum.gain, st.mood === 'island' && (sailing || cabin) ? MIX.hum : 0, 1.5);
 

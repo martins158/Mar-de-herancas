@@ -21,15 +21,23 @@
  *      (cena `dutraHome`, flag 'dutra-home'); a bússola passa para o ponto 'porto-casa'; chegar lá com ele
  *      a bordo abre a cena `homecoming` (animação do cais em ui/HomecomingScene.js) e marca 'home-returned'.
  *      O desfecho (os 3 finais) ainda não existe: o objetivo só diz que falta decidir o que contar.
+ *   6. A ILHA FINAL E O REENCONTRO (Sprint 10, RASCUNHO): depois de 'home-returned' o Dutra fica no porto e a
+ *      bússola passa para o ponto 'ilha-final' (aro e luz pálida). Chegar lá abre a cena `finalArrival`
+ *      (flag 'final-reached'); pescando FINAL_FISH_GOAL peixes na água da ilha (flags 'final-fish-1'...) o avô
+ *      aparece: cena animada ui/GrandfatherScene.js com as falas `grandfather` (ele chega) e `grandfatherHug`
+ *      (o abraço); depois o barco parte com os dois (flag 'grandfather-met').
  *
  * O mar não é aberto 100%: SEA_BOUNDS é uma parede invisível (systems/SeaBounds.js) e,
  * perto dela, o jogo mostra SEA_MESSAGES.wrongWay.
  *
- * Uso: import { FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
+ * Uso: import { FISH_GOAL, FINAL_FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
  */
 
 /** Quantos peixes (de verdade) liberam o próximo ponto. */
 export const FISH_GOAL = 3;
+
+/** Quantos peixes (de verdade) o jogador pesca na água da ilha final antes de o avô aparecer. */
+export const FINAL_FISH_GOAL = 3;
 
 /**
  * Pontos de interesse do mar (aros). `position` = [x, y, z]; `beacon` = luz
@@ -42,6 +50,9 @@ export const POINTS = [
   { id: 'esperanca-ii', name: 'Esperança II', position: [250, 0, 30], radius: 14, active: false },
   // a volta para casa: o aro fica ao lado do cais do porto (onde o barco nasce); só aparece depois do pedido do Dutra
   { id: 'porto-casa', name: 'Porto', position: [0, 0, 0], radius: 16, active: false },
+  // a ilha final (world/FinalIsland.js desenha a ilha no centro do aro): só aparece depois da volta ao porto.
+  // `color` = tom pálido do aro e da luz (as outras são douradas). x >= -1 para a parede do mar não passar de -51.
+  { id: 'ilha-final', name: 'A Ilha Final', position: [30, 0, -150], radius: 30, beacon: true, color: 0xcfe6ff, active: false },
 ];
 
 /** Regra do resgate (systems/RescueSystem.js): segundos parado dentro do aro e velocidade máxima (u/s) que ainda conta como parado. */
@@ -170,6 +181,42 @@ export const SCENES = {
     ],
   },
 
+  // a ilha final (Sprint 10, RASCUNHO em tom grave; o Matheus aprova ou muda). Toca ao chegar ao aro.
+  finalArrival: {
+    name: 'A Ilha Final',
+    lines: [
+      { speaker: YOU, text: 'Não há torre nesta ilha. Nem luz acesa. Só uma língua de areia, uns arbustos baixos e um cais pequeno, de tábuas claras, virado para mim.' },
+      { speaker: YOU, text: 'O mar em volta está liso como pano esticado. Nada range, nada grita. Até o vento ficou para trás.' },
+      { speaker: YOU, text: 'Eu não vim buscar nada. Vim porque a bússola não quis mais girar. E o avô escreveu: aprender a esperar já é metade do caminho.' },
+      { speaker: YOU, text: 'Paro o barco. Lanço a linha. E espero.' },
+    ],
+  },
+
+  // o avô aparece (RASCUNHO). Toca por cima da animação ui/GrandfatherScene.js, enquanto ele sai da névoa e anda até o cais.
+  grandfather: {
+    name: 'Vovô Tobias',
+    lines: [
+      { speaker: YOU, text: 'Os peixes vêm devagar, um depois do outro, como se alguém os mandasse. Quando levanto os olhos, a névoa da praia se abre.' },
+      { speaker: YOU, text: 'Um homem desce pela areia. Anda devagar, de chapéu, pisando cada tábua do cais como quem sabe onde ela cede.' },
+      { speaker: YOU, text: 'Ainda não vejo o rosto. Não preciso. Conheço esse jeito de andar. Meu pai anda assim, e eu nunca soube de onde vinha.' },
+      { speaker: YOU, text: 'Largo a vara. Não consigo dizer a palavra. Se eu disser, talvez ele suma.' },
+    ],
+  },
+
+  // o abraço (RASCUNHO). Toca quando a animação do abraço já começou; ao fechar, o barco parte com os dois.
+  grandfatherHug: {
+    name: 'Vovô Tobias',
+    lines: [
+      { text: 'Você esperou. Eu sabia que esperava.' },
+      { speaker: YOU, text: 'Vovô. Eu li o caderno. Li o bilhete. Eu pensei que o senhor...' },
+      { text: 'Eu sei o que você pensou. Depois a gente conversa sobre tudo: o pacto, o porto, o que cada um de nós carregou calado.' },
+      { text: 'Agora me deixa só olhar para você um pouco. Faz tempo que o silêncio é a minha única companhia.' },
+      { speaker: YOU, text: 'Ele cheira a sal e a madeira velha. Eu não solto.' },
+      { text: 'Tem lugar nesse barco para mais um velho?' },
+      { speaker: YOU, text: 'Sempre teve.' },
+    ],
+  },
+
   // chegada à ilha sem o Dutra (não acontece mais pelo fluxo normal; mantida por compatibilidade)
   islandPlaceholder: {
     name: 'Ilha da Lanterna',
@@ -199,8 +246,12 @@ export const OBJECTIVES = {
   cabin: ({ interactKey }) => ({ title: 'Ilha da Lanterna', text: `Há uma cabana na praia. Chegue perto do cais e pressione ${interactKey}.` }),
   goHome: () => ({ title: 'Voltar para casa', text: 'O Capitão Dutra pediu para voltar ao porto. Siga a bússola.' }),
   homeDone: () => ({ title: 'Porto', text: 'Você voltou. Falta decidir o que contar.' }),
+  // a ilha final (Sprint 10); recebem também { finalN, finalGoal }
+  goFinal: () => ({ title: 'Mar aberto', text: 'Falta decidir o que contar. Mas uma luz pálida surgiu além do porto. Siga a bússola.' }),
+  finalFish: ({ finalN, finalGoal, fishKey }) => ({ title: 'A Ilha Final', text: `Pare o barco e espere (${fishKey}): peixes ${finalN}/${finalGoal}.` }),
+  finalDone: () => ({ title: 'Mar aberto', text: 'Vocês seguem juntos. O resto do caminho ainda será escrito.' }),
   // (sem uso desde a volta para casa: a pesca na ilha virou uma tentação opcional, sem objetivo no cartão)
   islandFish: ({ fishKey }) => ({ title: 'Ilha da Lanterna', text: `A água daqui tem peixes que o porto nunca viu. O pacto diz para não pescar aqui (${fishKey}).` }),
 };
 
-export default { FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES };
+export default { FISH_GOAL, FINAL_FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES };
