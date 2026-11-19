@@ -8,6 +8,10 @@ import { menuSceneSvg } from './MenuScene.js';
  * ilha, o sol se põe e a lua sobe). Botões centralizados:
  *   Jogar · Configurações (volume, resolução, controles e teclas)
  *
+ * MODO PAUSA (`mode: 'pause'`): o mesmo menu, mas sem o fundo animado (o jogo congelado aparece
+ * desfocado por trás), com o título "Pausado" e o botão "Continuar" no lugar de "Jogar".
+ * As Configurações são as mesmas. O main.js abre e fecha este menu com a tecla Esc.
+ *
  * As teclas são remapeáveis: clique no botão da tecla e aperte a nova
  * (Esc cancela). Tudo é salvo pelo Settings.
  *
@@ -16,6 +20,10 @@ import { menuSceneSvg } from './MenuScene.js';
  *   menu.show();
  *   menu.hide();
  *   menu.dispose();
+ *
+ *   const pauseMenu = new MainMenu({ settings, mode: 'pause', onPlay: () => resume() });
+ *   pauseMenu.show();
+ *   pauseMenu.back();   // true se estava nas Configurações e voltou ao menu (use com Esc); false se já estava no menu
  */
 
 const CSS = `
@@ -59,6 +67,10 @@ const CSS = `
 .mdh-art { position: absolute; inset: 0; z-index: 0; overflow: hidden; pointer-events: none; }
 .mdh-art svg { display: block; width: 100%; height: 100%; }
 .mdh-menu > :not(.mdh-art) { position: relative; z-index: 1; }
+.mdh-menu-pause { background: radial-gradient(ellipse at center, rgba(5, 30, 50, 0.45), rgba(2, 12, 24, 0.82)); }
+.mdh-menu-pause .mdh-title { font-size: clamp(30px, 5vw, 54px); }
+/* jogo pausado: as animações de tela (cenas, painéis) congelam junto */
+body.mdh-paused *:not(.mdh-menu):not(.mdh-menu *) { animation-play-state: paused !important; }
 `;
 
 function h(tag, className, text) {
@@ -69,21 +81,25 @@ function h(tag, className, text) {
 }
 
 export class MainMenu {
-  constructor({ settings, onPlay }) {
+  constructor({ settings, onPlay, mode = 'main' }) {
     this.settings = settings;
     this.onPlay = onPlay;
+    this.mode = mode;
+    const pause = mode === 'pause';
     this._cancelCapture = null;
 
     this._style = document.createElement('style');
     this._style.textContent = CSS;
     document.head.appendChild(this._style);
 
-    this.root = h('div', 'mdh-menu');
-    this.art = h('div', 'mdh-art');
-    this.art.innerHTML = menuSceneSvg();
-    this.root.appendChild(this.art);
-    this.root.appendChild(h('h1', 'mdh-title', 'Mar de Heranças'));
-    this.root.appendChild(h('p', 'mdh-sub', 'Uma travessia pelo velho mar'));
+    this.root = h('div', pause ? 'mdh-menu mdh-menu-pause' : 'mdh-menu');
+    if (!pause) {
+      this.art = h('div', 'mdh-art');
+      this.art.innerHTML = menuSceneSvg();
+      this.root.appendChild(this.art);
+    }
+    this.root.appendChild(h('h1', 'mdh-title', pause ? 'Pausado' : 'Mar de Heranças'));
+    this.root.appendChild(h('p', 'mdh-sub', pause ? 'O mar espera.' : 'Uma travessia pelo velho mar'));
 
     this._buildMain();
     this._buildSettings();
@@ -100,7 +116,7 @@ export class MainMenu {
   _buildMain() {
     this.mainView = h('div', 'mdh-col');
 
-    const play = h('button', 'mdh-btn', 'Jogar');
+    const play = h('button', 'mdh-btn', this.mode === 'pause' ? 'Continuar' : 'Jogar');
     play.addEventListener('click', () => this.onPlay?.());
 
     const options = h('button', 'mdh-btn', 'Configurações');
@@ -164,6 +180,7 @@ export class MainMenu {
     controls.appendChild(
       h('p', 'mdh-hint', 'Clique numa tecla e aperte a nova (Esc cancela). Cada ação tem uma tecla principal e uma alternativa.')
     );
+    controls.appendChild(h('p', 'mdh-hint', 'Esc pausa o jogo e abre o menu de pausa (esta tecla não pode ser trocada).'));
     const reset = h('button', 'mdh-btn small', 'Restaurar padrão');
     reset.style.marginTop = '10px';
     reset.addEventListener('click', () => this.settings.resetKeymap());
@@ -249,6 +266,13 @@ export class MainMenu {
       finish();
       this._renderKeys();
     };
+  }
+
+  /** Volta das Configurações para o menu. Devolve true se voltou, false se já estava no menu (use com Esc). */
+  back() {
+    if (this.panel.style.display !== 'block') return false;
+    this._showView('main');
+    return true;
   }
 
   show() {

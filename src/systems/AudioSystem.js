@@ -13,7 +13,9 @@
  *
  * O navegador só libera o som depois de um clique ou tecla: o sistema espera o primeiro (pointerdown ou
  * keydown) e liga sozinho. Antes disso, play() e update() não fazem nada (e não dão erro).
- * O volume vem de `settings.volume` (0..1) e muda na hora. A aba escondida suspende o som.
+ * O volume vem de `settings.volume` (0..1, começa em 0,7) e muda na hora. A aba escondida suspende o som.
+ * Se ainda estiver alto demais, baixe `MIX.master`; se alguma camada se destacar, ajuste a dela em MIX.
+ * PAUSA: `setPaused(true)` suspende o som (o jogo pausado fica em silêncio) e `setPaused(false)` retoma.
  *
  * Tudo que se ajusta a olho (ouvido) fica em MIX (volumes), MOODS (acordes e escalas) e nas
  * funções de `play()` (cada efeito é uma receita curta de tons e ruídos).
@@ -27,12 +29,13 @@
  *       // mood: 'harbor' | 'sea' | 'island' | 'home' (música)
  *   // pescaria (o FishingSystem chama):
  *   audio.fishingPhase('charging'); audio.setCharge(0.7); audio.setReel(held, progress);
+ *   audio.setPaused(true);                  // pausa do jogo (Esc): silêncio; setPaused(false) volta
  *   audio.dispose();
  */
 
-/** Volumes de cada camada (0..1, antes do volume geral). Ajuste a olho. */
+/** Volumes de cada camada (0..1, antes do volume geral). Ajuste a olho. `master` é o volume geral máximo: o do menu (settings.volume) multiplica por ele. */
 export const MIX = {
-  master: 0.9,
+  master: 0.2, // volume geral (era 0.9, que ficava muito alto): ver _build(), agora ele vem DEPOIS do compressor
   sfx: 0.8,
   ambience: 0.7,
   music: 0.55,
@@ -65,6 +68,7 @@ export class AudioSystem {
     this.settings = settings;
     this.ctx = null;
     this._mood = null;
+    this._paused = false; // o jogo está pausado: o som fica suspenso
     this._reel = false;
     this._reelHeld = false;
     this._reelTimer = 0;
@@ -78,7 +82,7 @@ export class AudioSystem {
     this._onVisibility = () => {
       if (!this.ctx) return;
       if (document.hidden) this.ctx.suspend?.();
-      else this.ctx.resume?.();
+      else if (!this._paused) this.ctx.resume?.();
     };
     window.addEventListener('pointerdown', this._unlock);
     window.addEventListener('keydown', this._unlock);
@@ -94,7 +98,7 @@ export class AudioSystem {
   /** Cria (ou retoma) o AudioContext. Chamado sozinho no 1º clique/tecla. */
   unlock() {
     if (this.ctx) {
-      if (this.ctx.state === 'suspended') this.ctx.resume?.();
+      if (this.ctx.state === 'suspended' && !this._paused) this.ctx.resume?.();
       return;
     }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -102,26 +106,37 @@ export class AudioSystem {
     try {
       this.ctx = new AC();
       this._build();
-      this.ctx.resume?.();
+      if (!this._paused) this.ctx.resume?.();
     } catch (error) {
       console.warn('[AudioSystem] áudio indisponível:', error);
       this.ctx = null;
     }
   }
 
+  /** Pausa/retoma o som junto do jogo (Esc). Pausado = silêncio total; antes do 1º clique só guarda o estado. */
+  setPaused(paused) {
+    this._paused = Boolean(paused);
+    if (!this.ctx) return;
+    if (this._paused) this.ctx.suspend?.();
+    else if (!document.hidden) this.ctx.resume?.();
+  }
+
   // ------------------------------------------------------------------ montagem
 
   _build() {
     const c = this.ctx;
+    // cadeia: barramentos (sfx, ambiente, música) → compressor → VOLUME GERAL → saída.
+    // O volume geral vem DEPOIS do compressor: antes dele o compressor "devolvia" o que o volume tirava
+    // e abaixar o volume quase não mudava o que se ouvia.
     this.master = c.createGain();
     const comp = c.createDynamicsCompressor();
-    this.master.connect(comp);
-    comp.connect(c.destination);
+    comp.connect(this.master);
+    this.master.connect(c.destination);
     this.bus = {};
     for (const [name, vol] of Object.entries({ sfx: MIX.sfx, amb: MIX.ambience, music: MIX.music })) {
       const g = c.createGain();
       g.gain.value = vol;
-      g.connect(this.master);
+      g.connect(comp);
       this.bus[name] = g;
     }
     this._applyVolume(true);
@@ -179,7 +194,7 @@ export class AudioSystem {
 
   _applyVolume(instant = false) {
     if (!this.master) return;
-    const v = Math.min(1, Math.max(0, this.settings?.volume ?? 0.8));
+    const v = Math.min(1, Math.max(0, this.settings?.volume ?? 0.7));
     const now = this.ctx.currentTime;
     if (instant) this.master.gain.value = MIX.master * v;
     else this.master.gain.setTargetAtTime(MIX.master * v, now, 0.05);

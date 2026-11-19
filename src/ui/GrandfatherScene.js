@@ -30,6 +30,7 @@
  *   scene.hug(() => { ... });        // espera o avô chegar, abraça e chama a função (abra as falas do abraço)
  *   scene.depart(() => { ... });     // o barco parte; chama a função quando termina (feche a cena)
  *   scene.close();                   // sai com fade
+ *   scene.pause(); scene.resume();   // pausa do jogo (Esc): congela também os tempos de hug() e depart()
  *   scene.isOpen;
  *   scene.dispose();
  *
@@ -326,6 +327,8 @@ export class GrandfatherScene {
     this._open = false;
     this._openedAt = 0;
     this._timers = [];
+    this._paused = false;
+    this._pausedAt = 0;
     this._hideTimer = null;
     this.onClick = onClick;
     this._handleClick = () => {
@@ -338,19 +341,50 @@ export class GrandfatherScene {
     return this._open;
   }
 
+  /** Agenda `fn` (os tempos pausam junto do jogo: cada timer guarda quanto falta). */
   _later(fn, ms) {
-    this._timers.push(setTimeout(fn, ms));
+    const timer = { fn, remaining: ms, startedAt: 0, id: null };
+    this._timers.push(timer);
+    if (!this._paused) this._arm(timer);
+  }
+
+  _arm(timer) {
+    timer.startedAt = performance.now();
+    timer.id = setTimeout(() => {
+      this._timers = this._timers.filter((t) => t !== timer);
+      timer.fn();
+    }, timer.remaining);
   }
 
   _clearTimers() {
-    for (const t of this._timers) clearTimeout(t);
+    for (const t of this._timers) clearTimeout(t.id);
     this._timers = [];
+  }
+
+  /** Pausa do jogo: congela os tempos (as animações CSS congelam pela classe `mdh-paused` do body). */
+  pause() {
+    if (this._paused || !this._open) return;
+    this._paused = true;
+    this._pausedAt = performance.now();
+    for (const t of this._timers) {
+      clearTimeout(t.id);
+      t.remaining = Math.max(0, t.remaining - (this._pausedAt - t.startedAt));
+    }
+  }
+
+  /** Retoma depois da pausa: os tempos que faltavam recomeçam de onde pararam. */
+  resume() {
+    if (!this._paused) return;
+    this._paused = false;
+    this._openedAt += performance.now() - this._pausedAt; // o tempo parado não conta para a chegada do avô
+    for (const t of this._timers) this._arm(t);
   }
 
   /** Mostra a cena (fade-in) na etapa 'appear': a névoa se abre e o avô começa a andar. */
   open() {
     clearTimeout(this._hideTimer);
     this._clearTimers();
+    this._paused = false;
     this._open = true;
     this.root.dataset.stage = 'appear';
     this.root.hidden = false;
@@ -390,6 +424,7 @@ export class GrandfatherScene {
   close() {
     if (!this._open) return;
     this._open = false;
+    this._paused = false;
     this._clearTimers();
     this.root.classList.remove('on');
     clearTimeout(this._hideTimer);

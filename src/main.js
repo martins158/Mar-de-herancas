@@ -43,6 +43,10 @@ import { HomecomingScene } from './ui/HomecomingScene.js';
 import { GrandfatherScene } from './ui/GrandfatherScene.js';
 
 /*
+ * PAUSA: Esc (InputSystem.consumePause) abre o menu de pausa (MainMenu em modo 'pause': Continuar · Configurações)
+ * em qualquer fase menos no menu inicial e durante um fade; Esc de novo volta das Configurações ao menu e do menu ao jogo.
+ * Pausado, o loop não atualiza nada, o som é suspenso (audio.setPaused) e o relógio do jogo não conta o tempo parado.
+ *
  * Fluxo do jogo (GameState.phase):
  *   'menu'    → oceano desfocado por trás do menu inicial
  *   'harbor'  → porto 2D (A/D): conversar (tecla de interagir) com a mãe, os
@@ -340,6 +344,36 @@ let hasLastBoat = false;
 const menu = new MainMenu({ settings, onPlay: startGame });
 menu.show();
 
+// ---------- pausa (Esc) ----------
+// O menu de pausa é o mesmo MainMenu em modo 'pause' (Continuar · Configurações). Pausado, o loop abaixo
+// só redesenha o último quadro: nada é atualizado, o som é suspenso e as animações de tela congelam.
+const pauseMenu = new MainMenu({ settings, mode: 'pause', onPlay: resumeGame });
+let paused = false;
+let lastElapsed = 0; // relógio do jogo no último quadro jogado
+let frozenElapsed = 0; // relógio do jogo no instante da pausa
+let pausedTime = 0; // tempo total parado: o relógio do jogo não o conta (as ondas não "pulam" ao voltar)
+
+function pauseGame() {
+  if (paused || transitioning || gameState.phase === 'menu') return; // não pausa no menu inicial nem durante um fade
+  paused = true;
+  frozenElapsed = lastElapsed;
+  input.reset(); // solta as teclas seguradas (andar, carregar a pesca...)
+  audio.setPaused(true);
+  grandScene.pause();
+  document.body.classList.add('mdh-paused'); // congela as animações CSS das cenas
+  pauseMenu.show();
+}
+
+function resumeGame() {
+  if (!paused) return;
+  paused = false;
+  pauseMenu.hide();
+  document.body.classList.remove('mdh-paused');
+  grandScene.resume();
+  audio.setPaused(false);
+  input.reset(); // descarta o que foi apertado enquanto pausado
+}
+
 /** Leva o barco de volta ao ponto de partida e posiciona a câmera atrás dele. */
 function resetBoat() {
   input.reset();
@@ -406,7 +440,22 @@ async function boardShip() {
 
 // ---------- loop ----------
 
-engine.start((delta, elapsed) => {
+engine.start((delta, rawElapsed) => {
+  // Esc: pausa o jogo; já pausado, volta das Configurações para o menu e, do menu, para o jogo
+  if (input.consumePause()) {
+    if (paused) {
+      if (!pauseMenu.back()) resumeGame();
+    } else {
+      pauseGame();
+    }
+  }
+  if (paused) {
+    pausedTime = rawElapsed - frozenElapsed; // o relógio do jogo fica parado
+    return;
+  }
+  const elapsed = rawElapsed - pausedTime;
+  lastElapsed = elapsed;
+
   ocean.update(elapsed);
   pier.update(elapsed);
   pois.update(elapsed, ocean);

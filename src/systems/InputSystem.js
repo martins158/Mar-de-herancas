@@ -21,6 +21,7 @@ import { DEFAULT_KEYMAP } from '../state/Settings.js';
  *   input.consumeFishRelease(); // true UMA vez ao soltar a(s) tecla(s) de pescar
  *   input.consumeStow();        // true UMA vez por aperto de guardar a vara
  *   input.consumeJournal();     // true UMA vez por aperto da tecla do diário
+ *   input.consumePause();       // true UMA vez por aperto de Esc (pausa; fixa, não remapeável)
  *   input.reset();              // solta todas as teclas (use ao trocar de tela)
  *
  *   input.dispose();
@@ -30,13 +31,17 @@ export class InputSystem {
     this.settings = settings;
     this.keys = { forward: false, backward: false, left: false, right: false, interact: false, fish: false, stow: false, journal: false };
     this._journalQueued = false;
+    this._pauseQueued = false;
     this._interactQueued = false;
     this._fishDown = new Set(); // teclas de pescar seguradas (principal e alternativa)
     this._fishPressed = false;
     this._fishReleased = false;
     this._stowQueued = false;
 
-    this._onKeyDown = (event) => this._setKeyState(event.code, true, event.repeat);
+    this._onKeyDown = (event) => {
+      if (event.code === 'Escape' && !event.repeat) this._pauseQueued = true; // Esc pausa (fixa; o menu de teclas usa Esc só para cancelar)
+      this._setKeyState(event.code, true, event.repeat);
+    };
     this._onKeyUp = (event) => this._setKeyState(event.code, false, false);
     // se a janela perder o foco, o keyup nunca chega: solta tudo
     this._onBlur = () => this.reset();
@@ -140,6 +145,12 @@ export class InputSystem {
     return value;
   }
 
+  consumePause() {
+    const value = this._pauseQueued;
+    this._pauseQueued = false;
+    return value;
+  }
+
   consumeStow() {
     const value = this._stowQueued;
     this._stowQueued = false;
@@ -155,6 +166,7 @@ export class InputSystem {
     this._fishReleased = false;
     this._stowQueued = false;
     this._journalQueued = false;
+    this._pauseQueued = false;
   }
 
   dispose() {
