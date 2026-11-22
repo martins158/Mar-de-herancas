@@ -69,7 +69,7 @@ const cloneKeymap = (keymap) =>
 
 export class Settings {
   constructor() {
-    this.volume = 0.7; // 0..1 (padrão 70%; o AudioSystem multiplica por MIX.master). Um volume já salvo no navegador vale mais que este padrão
+    this.volume = 0.7; // 0..1 (padrão 70%; o AudioSystem usa MIX.master × volume², curva ao quadrado). Um volume já salvo no navegador vale mais que este padrão
     this.renderScale = 1;
     this.keymap = cloneKeymap(DEFAULT_KEYMAP);
     this._listeners = [];
