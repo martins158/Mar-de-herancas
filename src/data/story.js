@@ -248,7 +248,7 @@ export const OBJECTIVES = {
   homeDone: () => ({ title: 'Porto', text: 'Você voltou. Falta decidir o que contar.' }),
   // a ilha final (Sprint 10); recebem também { finalN, finalGoal }
   goFinal: () => ({ title: 'Mar aberto', text: 'Falta decidir o que contar. Mas uma luz pálida surgiu além do porto. Siga a bússola.' }),
-  finalFish: ({ finalN, finalGoal, fishKey }) => ({ title: 'A Ilha Final', text: `Pare o barco e espere (${fishKey}): peixes ${finalN}/${finalGoal}.` }),
+  finalFish: ({ finalN, finalGoal, fishKey }) => ({ title: 'A Ilha Final', text: `Pare o barco e pesque (${fishKey}): peixes ${finalN}/${finalGoal}.` }),
   finalDone: () => ({ title: 'Mar aberto', text: 'Vocês seguem juntos. O resto do caminho ainda será escrito.' }),
   // (sem uso desde a volta para casa: a pesca na ilha virou uma tentação opcional, sem objetivo no cartão)
   islandFish: ({ fishKey }) => ({ title: 'Ilha da Lanterna', text: `A água daqui tem peixes que o porto nunca viu. O pacto diz para não pescar aqui (${fishKey}).` }),

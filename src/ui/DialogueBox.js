@@ -150,6 +150,16 @@ export class DialogueBox {
     this.close();
   }
 
+  /**
+   * Atalho de desenvolvimento (window.dev.skip no main.js): encerra a conversa na hora,
+   * pelo mesmo caminho de quem leu tudo (dispara onClose e, se houver, o botão de ação).
+   */
+  skip() {
+    if (!this._open) return;
+    if (this._action) this._fireAction();
+    else this.close();
+  }
+
   /** Chame a cada frame enquanto estiver aberta (efeito de máquina de escrever). */
   update(delta) {
     if (!this._open || !this._typing) return;

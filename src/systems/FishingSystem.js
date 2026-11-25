@@ -18,7 +18,8 @@ import { TUTORIAL } from '../data/tutorial.js';
  *   'qte'      → quicktime: apertar a tecla de pescar com o ponteiro dentro da zona verde
  *   'reel'     → recolher: segurar para puxar, soltar para dar linha, mantendo
  *                o ponteiro no meio; se sair da zona por tempo demais, a isca solta
- *   'result'   → pescou / a isca soltou (alguns segundos)
+ *   'result'   → pescou / a isca soltou (alguns segundos). Ao pescar, o cartão só aparece
+ *                depois de REEL.catchDelay (a animação do peixe corre antes)
  *   'putaway'  → guarda a vara e sai do modo
  *
  * TUTORIAL (primeira pescaria): painel "é só um treino"; lançar normal; o quicktime
@@ -72,6 +73,7 @@ const REEL = {
   progressLoss: 0.04, // por segundo fora da zona
   slackLimit: 1.5, // s fora da zona antes de a isca soltar
   resultTime: 2.8,
+  catchDelay: 0.85, // s vendo o peixe ser puxado ANTES de o cartão aparecer (só ao pescar)
 };
 
 
@@ -83,6 +85,7 @@ export class FishingSystem {
     this.audio = audio; // AudioSystem (opcional): sons da pesca
     this.onCatch = onCatch; // ({ fish, kg }) => texto extra do cartão (ex.: "Peixes 2/4") ou null
     this._exitAfterResult = false;
+    this._pendingResult = null; // cartão de peixe adiado (REEL.catchDelay)
     this.keys = keys ?? { fish: () => 'G', stow: () => 'Q' };
     this.tutorial = tutorial;
     this.spotId = spotId;
@@ -589,13 +592,15 @@ export class FishingSystem {
       const to = this.sailor.getRodTip(this._tmpTip).clone();
       to.y -= 0.8;
       this.rig.playCatch(to, fish.color);
-      this.ui.showResult({
+      // o cartão espera REEL.catchDelay para o jogador ver o peixe sendo puxado
+      this._pendingResult = {
         ok: true,
         title: fish.junk ? `Você puxou: ${fish.name}` : `${fish.name} fisgado!`,
         subtitle: `${kg.toFixed(1).replace('.', ',')} kg${extra ? `  ·  ${extra}` : ''}`,
         fish,
-      });
+      };
     } else {
+      this._pendingResult = null;
       this.stats.lost += 1;
       this.rig.endBite();
       this.rig.hide();
@@ -610,10 +615,18 @@ export class FishingSystem {
     this._timer += delta;
     this.input.consumeFishPress();
     this.input.consumeFishRelease();
+    if (this._pendingResult) {
+      if (this._timer < REEL.catchDelay) return;
+      this.ui.showResult(this._pendingResult);
+      this._pendingResult = null;
+      this._timer = 0; // o cartão fica na tela por resultTime inteiro
+      return;
+    }
     if (this._timer >= REEL.resultTime) {
       if (this._exitAfterResult) {
         // a história pede para sair da pesca (ex.: bilhete do avô)
         this._exitAfterResult = false;
+        this._pendingResult = null;
         this.rig.hide();
         this.ui.hideAll();
         this.sailor.putAway();

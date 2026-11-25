@@ -780,3 +780,60 @@ function updateFishingCamera(delta) {
   _fishLook.lerp(_camLook, dampFactor(3, delta));
   camera.lookAt(_fishLook);
 }
+
+// ---------- comandos de desenvolvedor (só em `npm run dev`; não existem no build) ----------
+// Abra o console (F12) e use `dev.help()`. Nada disso aparece para o jogador.
+if (import.meta.env.DEV) {
+  /** Marcos da campanha, em ordem: `dev.stage(nome)` liga todos até ele. */
+  const STAGES = ['note-found', 'dutra-rescued', 'island-reached', 'cabin-read', 'dutra-home', 'home-returned', 'final-reached', 'grandfather-met'];
+  let autoTimer = null;
+
+  const dev = {
+    /** Pula o que estiver na tela (diálogo, garrafa, relíquia) pelo caminho normal: flags e objetivos avançam. Devolve true se pulou algo. */
+    skip() {
+      let did = false;
+      if (bottleScene.isOpen) { bottleScene.close(); did = true; }
+      if (itemCard.isOpen) { itemCard.close(); did = true; }
+      if (dialogue.isOpen) { dialogue.skip(); did = true; }
+      if (did) input.reset();
+      return did;
+    },
+    /** Liga/desliga o pulo automático: enquanto ligado, pula todo diálogo e cena assim que abre (inclusive as em cadeia). */
+    auto(on = true) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+      if (on) autoTimer = setInterval(() => dev.skip(), 150);
+      return on ? 'auto-skip LIGADO (dev.auto(false) desliga)' : 'auto-skip desligado';
+    },
+    /** Salta para uma etapa da história ligando todas as flags até ela, ex.: dev.stage('dutra-rescued'). Sem argumento, lista as etapas. */
+    stage(name) {
+      const idx = STAGES.indexOf(name);
+      if (idx === -1) return STAGES;
+      gameState.completeTutorial('fishing'); // sem o painel de treino
+      for (let i = 0; i <= idx; i++) gameState.setFlag(STAGES[i]);
+      if (idx >= STAGES.indexOf('island-reached')) gameState.visitIsland(island.id); // senão a chegada à ilha tocaria de novo
+      if (idx >= STAGES.indexOf('final-reached')) gameState.visitIsland(finalPoint.id);
+      applyStage();
+      return [...gameState.flags];
+    },
+    /** Liga uma ou mais flags soltas, ex.: dev.flag('cabin-read'). Não volta atrás: para zerar, recarregue (em dev o save já recomeça do zero). */
+    flag(...names) {
+      for (const name of names) gameState.setFlag(name);
+      applyStage();
+      return [...gameState.flags];
+    },
+    /** Flags ligadas agora. */
+    flags: () => [...gameState.flags],
+    help() {
+      console.info(
+        'dev.skip()            pula o diálogo/garrafa/relíquia aberto\n' +
+        'dev.auto(true|false)  pula tudo sozinho enquanto ligado\n' +
+        'dev.stage(nome)       salta para uma etapa (dev.stage() lista: ' + STAGES.join(', ') + ')\n' +
+        'dev.flag(nome, ...)   liga flags soltas (ex.: final-fish-1)\n' +
+        'dev.flags()           flags ligadas'
+      );
+    },
+  };
+  window.dev = dev;
+  console.info('[dev] comandos de desenvolvedor prontos: dev.help()');
+}

@@ -1,5 +1,6 @@
 // src/world/Ocean.js
 import * as THREE from 'three';
+import { SKY, OCEAN_COLORS, SUN_DIRECTION } from '../config/constants.js';
 
 const GRAVITY = 9.81;
 const WAVE_MEAN = 0.4658;
@@ -15,12 +16,12 @@ export class Ocean {
   constructor({
     size = 1600,
     segments = 320,
-    sunDirection = new THREE.Vector3(30, 50, -80),
+    sunDirection = new THREE.Vector3(...SUN_DIRECTION),
     sunColor = new THREE.Color(1.0, 0.92, 0.75),
-    deepColor = new THREE.Color(0x052b47),
-    shallowColor = new THREE.Color(0x1f9bb0),
-    skyTopColor = new THREE.Color(0x3a86c8),
-    skyHorizonColor = new THREE.Color(0x87ceeb),
+    deepColor = new THREE.Color(OCEAN_COLORS.deep),
+    shallowColor = new THREE.Color(OCEAN_COLORS.shallow),
+    skyTopColor = new THREE.Color(SKY.top),
+    skyHorizonColor = new THREE.Color(SKY.horizon),
     speedScale = 0.6,
     island = { x: -51, z: -9, rx: 34, rz: 22, fall: 2.5 }, // elipse da ilha (mundo); fall = distância (em raios) em que as ondas voltam a 100%
     island2 = null, // segunda ilha (Ilha da Lanterna): mesma ideia, { x, z, rx, rz, fall }; null = sem segunda ilha
@@ -32,8 +33,8 @@ export class Ocean {
 
     this._deepColor = deepColor.clone();
     this._shallowColor = shallowColor.clone();
-    this._petrolDeep = new THREE.Color(0x03181f);
-    this._petrolShallow = new THREE.Color(0x174852);
+    this._petrolDeep = new THREE.Color(OCEAN_COLORS.petrolDeep);
+    this._petrolShallow = new THREE.Color(OCEAN_COLORS.petrolShallow);
     this._island = { fall: 2.5, ...island };
     this._island2 = island2 ? { fall: 2.5, ...island2 } : null;
 
