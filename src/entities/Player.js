@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { FloatingBody } from '../systems/PhysicsSystem.js';
 import { BoatFoam } from './BoatFoam.js';
+import { FishBox } from './FishBox.js';
 
 /**
  * Player
@@ -13,6 +14,8 @@ import { BoatFoam } from './BoatFoam.js';
  * ele). Dentro dele fica `boat`, o visual, que boia e balança nas ondas
  * quando o Player recebe o `ocean`. Com `ocean` o barco também solta ESPUMA (BoatFoam):
  * esteira na popa quando anda para frente e espuma nos lados quando tomba.
+ * Também leva a CAIXA DE PEIXES (FishBox) na proa, entre o mastro e a lanterna (o antigo caixote da popa saiu): `player.addFish({ rarity, kg })` põe
+ * um peixe nela (cai, quica e balança junto com o barco); `player.setFish(lista)` restaura do save.
  *
  * Uso:
  *   const input = new InputSystem();
@@ -256,6 +259,8 @@ export class Player {
     this.boat = Player.createBoatMesh(); // visual: sobe, desce e inclina com as ondas
     this.boat.position.y = -this.mesh.position.y; // começa com a linha d'água em y = 0
     this.mesh.add(this.boat);
+    this.fishBox = new FishBox(); // caixa de peixes (proa); balança com o barco
+    this.boat.add(this.fishBox.group);
 
     this._level = 0;
     this._forward = new THREE.Vector3();
@@ -428,10 +433,7 @@ export class Player {
       boat.add(hoop);
     }
 
-    const crate = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.45, 0.5), lightWood);
-    crate.position.set(0.55, HULL.floorY + 0.225, 2.2);
-    crate.rotation.y = 0.4;
-    boat.add(crate);
+    // (o caixote simples que ficava aqui, a boreste na popa, saiu: escondido atrás do casco e perto do leme; a caixa de peixes ficou na proa, ver FishBox)
 
     boat.traverse((obj) => {
       if (obj.isMesh) obj.castShadow = true;
@@ -477,6 +479,7 @@ export class Player {
       this.boat.rotation.x = pitch;
       this.boat.rotation.z = roll;
       this.boat.position.y = level - this.mesh.position.y;
+      this.fishBox.update(delta, { roll, pitch });
       this.foam?.update(delta, this.mesh.position, this.mesh.rotation.y, roll);
       return;
     }
@@ -511,7 +514,18 @@ export class Player {
     this.boat.rotation.x += (pitch - this.boat.rotation.x) * smooth;
     this.boat.rotation.z += (roll - this.boat.rotation.z) * smooth;
     this.boat.position.y = this._level - this.mesh.position.y;
+    this.fishBox.update(delta, { roll: this.boat.rotation.z, pitch: this.boat.rotation.x });
     this.foam?.update(delta, this.mesh.position, this.mesh.rotation.y, this.boat.rotation.z);
+  }
+
+  /** Põe um peixe pescado na caixa do barco: { rarity: 'common'|'uncommon'|'rare'|'legendary' (ou em português), kg }. */
+  addFish(fish) {
+    return this.fishBox.addFish(fish);
+  }
+
+  /** Restaura a caixa (ex.: ao carregar o save): lista de { rarity, kg }, sem animação de queda. */
+  setFish(list) {
+    this.fishBox.setFish(list);
   }
 
   addTo(scene) {
@@ -522,6 +536,7 @@ export class Player {
   // Input não é escutado aqui — quem cria/destrói o InputSystem chama input.dispose().
   dispose() {
     this.foam?.dispose();
+    this.fishBox.dispose();
     this.boat.traverse((obj) => {
       if (!obj.isMesh) return;
       obj.geometry.dispose();

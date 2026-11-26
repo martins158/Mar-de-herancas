@@ -32,6 +32,8 @@
  * `mdh-home-*` no STYLE. Os textos ficam em data/story.js (cena `homecoming`).
  */
 
+import { playerFigureSvg } from '../utils/PlayerFigure.js';
+
 const FADE_MS = 650;
 const ARRIVE_S = 11; // o barco leva isto para chegar ao cais (depois só balança)
 const SUNRISE_S = 16; // o sol leva isto para subir até a posição final
@@ -166,8 +168,7 @@ function boat() {
         <circle cx="-62" cy="-94" r="12" fill="#d8b08c" stroke="#4a3408" stroke-width="2"/>
         <path d="M-72 -90 Q-62 -66 -52 -90 Q-62 -80 -72 -90 Z" fill="#f2efe6"/>
         <path d="M-75 -98 Q-62 -112 -49 -98 L-52 -102 Q-62 -108 -72 -102 Z" fill="#3a3440" stroke="#1d1424" stroke-width="1.5"/>
-        <path d="M-132 -42 L-132 -98 Q-132 -108 -122 -108 Q-112 -108 -112 -98 L-112 -42 Z" fill="#26304c" stroke="#10162a" stroke-width="2"/>
-        <circle cx="-122" cy="-120" r="11" fill="#26304c" stroke="#10162a" stroke-width="2"/>
+        ${playerFigureSvg(-122, -42)}
       </g></g>
     </g>`;
 }
@@ -239,6 +240,7 @@ const STYLE = `
 .mdh-home.on .title { animation: mdh-home-title 4.6s ease .7s both; }
 .mdh-home .travel { animation: mdh-home-arrive ${ARRIVE_S}s cubic-bezier(.15,.55,.25,1) .4s both; }
 .mdh-home .bob { transform-origin: 0px 0px; animation: mdh-home-bob 4.4s ease-in-out infinite alternate; }
+.mdh-home .pl-scarf { transform-box: fill-box; transform-origin: 100% 20%; animation: mdh-home-scarf 2.1s ease-in-out infinite alternate; }
 .mdh-home .wave { animation: mdh-home-wave var(--dur) ease-in-out var(--delay) infinite alternate; }
 .mdh-home .sun { animation: mdh-home-sun ${SUNRISE_S}s cubic-bezier(.2,.6,.3,1) .2s both; }
 .mdh-home .cloud { animation: mdh-home-cloud var(--t) ease-in-out var(--d) infinite alternate; }
@@ -250,6 +252,7 @@ const STYLE = `
 .mdh-home .smoke { opacity: 0; animation: mdh-home-smoke var(--t) linear var(--d) infinite; }
 .mdh-home .pulse { animation: mdh-home-pulse 2.9s ease-in-out infinite; }
 @keyframes mdh-home-arrive { from { transform: translateX(860px); } to { transform: translateX(0); } }
+@keyframes mdh-home-scarf { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
 @keyframes mdh-home-bob { from { transform: translateY(-3px) rotate(-1.3deg); } to { transform: translateY(4px) rotate(1.3deg); } }
 @keyframes mdh-home-wave { from { transform: translateX(calc(var(--shift) * -1)); } to { transform: translateX(var(--shift)); } }
 @keyframes mdh-home-sun { from { transform: translateY(150px); } to { transform: translateY(0); } }
@@ -323,4 +326,4 @@ export class HomecomingScene {
   }
 }
 
-export default HomecomingScene; 
+export default HomecomingScene;

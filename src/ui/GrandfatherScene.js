@@ -40,6 +40,8 @@
  * data/story.js (cenas `grandfather` e `grandfatherHug`).
  */
 
+import { playerFigureSvg, PLAYER_COAT } from '../utils/PlayerFigure.js';
+
 const FADE_MS = 650;
 const APPEAR_S = 9; // o avô leva isto para sair da névoa e chegar ao cais
 const HUG_MS = 1800; // silêncio do abraço antes das falas
@@ -88,10 +90,9 @@ function waveBand(y, amp, fill, opacity, dur, delay, shift) {
   return `<path class="wave" d="${d}" fill="${fill}" fill-opacity="${opacity}" style="--dur:${dur}s;--delay:${delay}s;--shift:${shift}px"/>`;
 }
 
-/** O jogador: silhueta escura (como na volta ao porto), de pé, pés em y. */
-function playerFig(x, y) {
-  return `<path d="M${x - 10} ${y} L${x - 10} ${y - 56} Q${x - 10} ${y - 66} ${x} ${y - 66} Q${x + 10} ${y - 66} ${x + 10} ${y - 56} L${x + 10} ${y} Z" fill="#26304c" stroke="#10162a" stroke-width="2"/>
-    <circle cx="${x}" cy="${y - 78}" r="11" fill="#26304c" stroke="#10162a" stroke-width="2"/>`;
+/** O jogador: figura compartilhada com a volta ao porto (utils/PlayerFigure.js), de pé, pés em y. */
+function playerFig(x, y, opts) {
+  return playerFigureSvg(x, y, opts);
 }
 
 /**
@@ -115,9 +116,9 @@ function elderFig(x, y, { legs = false, cane = false } = {}) {
 function hugPair(gx, px, y) {
   return `<g class="hug-breath">
     <g transform="rotate(7 ${gx} ${y})">${elderFig(gx, y)}</g>
-    <g transform="rotate(-7 ${px} ${y})">${playerFig(px, y)}</g>
+    <g transform="rotate(-7 ${px} ${y})">${playerFig(px, y, { tail: 'right' })}</g>
     <path d="M${gx + 6} ${y - 52} Q${(gx + px) / 2 + 4} ${y - 44} ${px + 10} ${y - 50}" stroke="#6b5f4e" stroke-width="7" stroke-linecap="round" fill="none"/>
-    <path d="M${px - 6} ${y - 48} Q${(gx + px) / 2 - 4} ${y - 40} ${gx - 12} ${y - 46}" stroke="#26304c" stroke-width="7" stroke-linecap="round" fill="none"/>
+    <path d="M${px - 6} ${y - 48} Q${(gx + px) / 2 - 4} ${y - 40} ${gx - 12} ${y - 46}" stroke="${PLAYER_COAT}" stroke-width="7" stroke-linecap="round" fill="none"/>
   </g>`;
 }
 
@@ -250,6 +251,8 @@ const STYLE = `
 .mdh-fin .flick { animation: mdh-fin-flick 1.9s ease-in-out infinite; }
 .mdh-fin .glint { transform-box: fill-box; transform-origin: center; animation: mdh-fin-glint 2.6s ease-in-out var(--d) infinite; }
 .mdh-fin .pulse { animation: mdh-fin-pulse 5.2s ease-in-out infinite; }
+.mdh-fin .pl-scarf { transform-box: fill-box; transform-origin: 100% 20%; animation: mdh-fin-scarf 2.1s ease-in-out infinite alternate; }
+.mdh-fin .pl-scarf-r { transform-origin: 0% 20%; animation-direction: alternate-reverse; }
 
 /* etapa 'appear': a névoa se abre e o avô sai dela e anda até o cais */
 .mdh-fin .mist-fin { animation: mdh-fin-mist ${APPEAR_S}s ease-out .2s both; }
@@ -282,6 +285,7 @@ const STYLE = `
 @keyframes mdh-fin-cloud { from { transform: translateX(calc(var(--dx) * -1)); } to { transform: translateX(var(--dx)); } }
 @keyframes mdh-fin-flick { 0%, 100% { opacity: 1; } 18% { opacity: .82; } 37% { opacity: .96; } 58% { opacity: .78; } 81% { opacity: .93; } }
 @keyframes mdh-fin-glint { 0%, 100% { opacity: .85; transform: scaleX(1); } 50% { opacity: .35; transform: scaleX(.7); } }
+@keyframes mdh-fin-scarf { from { transform: rotate(-7deg); } to { transform: rotate(8deg); } }
 @keyframes mdh-fin-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .86; } }
 @keyframes mdh-fin-mist { from { opacity: 1; } to { opacity: .08; } }
 @keyframes mdh-fin-gf-in { from { opacity: 0; } to { opacity: 1; } }

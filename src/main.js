@@ -41,6 +41,7 @@ import { ItemCard } from './ui/ItemCard.js';
 import { CabinScene } from './ui/CabinScene.js';
 import { HomecomingScene } from './ui/HomecomingScene.js';
 import { GrandfatherScene } from './ui/GrandfatherScene.js';
+import { EndScreen } from './ui/EndScreen.js';
 
 /*
  * PAUSA: Esc (InputSystem.consumePause) abre o menu de pausa (MainMenu em modo 'pause': Continuar · Configurações)
@@ -231,6 +232,7 @@ function startGrandfatherScene() {
           grandScene.close();
           gameState.setFlag('grandfather-met');
           applyStage(); // o aro e a luz da ilha final saem
+          endScreen.open({ onFree: () => gameState.setFlag('free-play') }); // tela de final; no fim, o jogo livre
         });
       });
     });
@@ -332,6 +334,7 @@ const homeScene = new HomecomingScene({ onClick: () => { if (dialogue.isOpen) di
 
 const grandScene = new GrandfatherScene({ onClick: () => { if (dialogue.isOpen) dialogue.advance(); } }); // o reencontro com o avô: tela cheia, animado, clicável (também sob a caixa de diálogo)
 
+const endScreen = new EndScreen({ settings }); // tela de final (textos em data/credits.js); o botão "Jogo livre" liga a flag 'free-play'
 const dialogue = new DialogueBox({ settings, audio });
 cabinScene.root.addEventListener('click', () => { if (cabinScene.isOpen && dialogue.isOpen) dialogue.advance(); }); // clicar na cabana também avança o diário
 
@@ -574,6 +577,20 @@ engine.start((delta, rawElapsed) => {
     return;
   }
 
+  // tela de final aberta: o barco só boia e a tecla de interagir avança as páginas
+  if (endScreen.isOpen) {
+    rescueBar.hide();
+    if (input.consumeInteract()) endScreen.advance();
+    input.consumeJournal();
+    player.float(delta);
+    hud.setPrompt(null);
+    setObjective(null);
+    compass.update(delta, boatPos, null);
+    followCamera.update(delta);
+    skybox.update(sceneManager.camera.position);
+    return;
+  }
+
   // o reencontro está na tela e não há fala aberta (o abraço, a partida): o barco só boia
   if (grandScene.isOpen) {
     rescueBar.hide();
@@ -735,7 +752,7 @@ engine.start((delta, rawElapsed) => {
       else if (!gameState.hasFlag('island-reached')) objective = inTarget ? 'islandHere' : 'goIslandDutra';
       else if (!gameState.hasFlag('cabin-read')) objective = 'cabin';
       else if (!gameState.hasFlag('home-returned')) objective = 'goHome';
-      else if (gameState.hasFlag('grandfather-met')) objective = 'finalDone';
+      else if (gameState.hasFlag('grandfather-met')) objective = gameState.hasFlag('free-play') ? null : 'finalDone'; // no jogo livre o cartão some
       else objective = gameState.hasFlag('final-reached') ? 'finalFish' : 'goFinal';
     }
     else if (inSpot) objective = 'fish';
@@ -822,6 +839,10 @@ if (import.meta.env.DEV) {
       applyStage();
       return [...gameState.flags];
     },
+    /** Abre a tela de final para ver os textos e o botão (não mexe nas flags; o jogo livre liga 'free-play'). */
+    end() {
+      endScreen.open({ onFree: () => gameState.setFlag('free-play') });
+    },
     /** Flags ligadas agora. */
     flags: () => [...gameState.flags],
     help() {
@@ -830,6 +851,7 @@ if (import.meta.env.DEV) {
         'dev.auto(true|false)  pula tudo sozinho enquanto ligado\n' +
         'dev.stage(nome)       salta para uma etapa (dev.stage() lista: ' + STAGES.join(', ') + ')\n' +
         'dev.flag(nome, ...)   liga flags soltas (ex.: final-fish-1)\n' +
+        'dev.end()             abre a tela de final\n' +
         'dev.flags()           flags ligadas'
       );
     },
