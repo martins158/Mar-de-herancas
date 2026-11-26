@@ -13,6 +13,7 @@ import { MainMenu } from './ui/MainMenu.js';
 import { ScreenFade } from './ui/ScreenFade.js';
 import { Ocean } from './world/Ocean.js';
 import { Skybox } from './world/Skybox.js';
+import { SeaFog, fogLevelFor } from './world/SeaFog.js';
 import { Harbor } from './world/Harbor.js';
 import { HarborPier3D } from './world/HarborPier3D.js';
 import { PointsOfInterest } from './world/PointsOfInterest.js';
@@ -106,6 +107,10 @@ const ocean = new Ocean({
 });
 ocean.addTo(sceneManager.scene);
 
+// a névoa do mar: começa cheia e vai sumindo devagar a cada ponto liberado (applyStage; ajustes em world/SeaFog.js)
+const seaFog = new SeaFog({ scene: sceneManager.scene, skybox, ocean });
+seaFog.addTo(sceneManager.scene);
+
 // o barco não atravessa o cais, os pilares, os cascos velhos nem a terra
 const collider = new BoatCollider();
 collider.addObstacles(pier.getObstacles());
@@ -184,6 +189,7 @@ function applyStage() {
   lantern.setActive(rescued); // a ilha e a luz dela só aparecem quando ela vira o destino
   captain?.setVisible(rescued && !home); // o Dutra desce no porto
   seaItems.refresh((id) => gameState.hasCollected(id), (flag) => gameState.hasFlag(flag));
+  seaFog.setLevel(fogLevelFor((flag) => gameState.hasFlag(flag))); // a névoa baixa devagar (a 1ª vez, ao carregar, vai direto)
 }
 applyStage();
 
@@ -465,6 +471,7 @@ engine.start((delta, rawElapsed) => {
   wreck.update(elapsed);
   lantern.update(elapsed);
   finalIsland.update(elapsed);
+  seaFog.update(delta, elapsed, sceneManager.camera.position);
 
   const { phase } = gameState;
 
@@ -722,6 +729,9 @@ engine.start((delta, rawElapsed) => {
   // chegou à Ilha da Lanterna: cena de chegada (depois dela, cabana e pesca lendária)
   const target = currentTarget();
   const inTarget = distTo(target, boatPos) <= target.radius;
+  // a névoa se abre em volta do destino atual (a bússola mostra o caminho, a clareira mostra o fim dele)
+  if (gameState.hasFlag('grandfather-met')) seaFog.clearFocus();
+  else seaFog.setFocus(target.position.x, target.position.z, target.radius ?? 20);
   if (target === island && inTarget && !gameState.hasVisited(island.id) && !dialogue.isOpen) {
     gameState.visitIsland(island.id);
     playScene(gameState.hasFlag('dutra-rescued') ? 'islandDutra' : 'islandPlaceholder', () => gameState.setFlag('island-reached'));

@@ -112,11 +112,14 @@ function elderFig(x, y, { legs = false, cane = false } = {}) {
     <ellipse cx="${x}" cy="${y - 79}" rx="16" ry="3.5" fill="#2e2a34" stroke="#1d1424" stroke-width="1.5"/>`;
 }
 
-/** O abraço: o avô (à esquerda) e o jogador (à direita) inclinados um para o outro, com os braços cruzados nas costas. */
+/**
+ * O abraço: o avô (à esquerda) e o jogador (à direita) inclinados um para o outro, com os braços cruzados nas costas.
+ * O jogador sai SEM os braços caídos (`arms: false`): os dois braços do abraço são os desenhados aqui.
+ */
 function hugPair(gx, px, y) {
   return `<g class="hug-breath">
     <g transform="rotate(7 ${gx} ${y})">${elderFig(gx, y)}</g>
-    <g transform="rotate(-7 ${px} ${y})">${playerFig(px, y, { tail: 'right' })}</g>
+    <g transform="rotate(-7 ${px} ${y})">${playerFig(px, y, { arms: false })}</g>
     <path d="M${gx + 6} ${y - 52} Q${(gx + px) / 2 + 4} ${y - 44} ${px + 10} ${y - 50}" stroke="#6b5f4e" stroke-width="7" stroke-linecap="round" fill="none"/>
     <path d="M${px - 6} ${y - 48} Q${(gx + px) / 2 - 4} ${y - 40} ${gx - 12} ${y - 46}" stroke="${PLAYER_COAT}" stroke-width="7" stroke-linecap="round" fill="none"/>
   </g>`;

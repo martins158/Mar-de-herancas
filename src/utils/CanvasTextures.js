@@ -12,6 +12,7 @@ import { seededRandom } from './MathUtils.js';
  *   const glow = glowTexture();                       // brilho radial branco (use com cor no material)
  *   const foam = foamTexture();                       // fita de espuma: opaca de um lado, transparente do outro
  *   const net  = netTexture();                        // rede de pesca (grade) com fundo transparente
+ *   const mist = mistTexture();                       // ruído de névoa (3 canais) que repete sem emenda; usado pelo world/SeaFog.js
  *   const custom = makeCanvasTexture(64, 64, (ctx, w, h) => { ... });
  *   glow?.dispose();                                  // quem cria descarta
  */
@@ -71,4 +72,87 @@ export function netTexture() {
   });
 }
 
-export default { makeCanvasTexture, glowTexture, foamTexture, netTexture };
+/** Tabela de gradientes unitários (um por ponto da grade `period` x `period`) para o ruído periódico. */
+function gradientTable(period, rnd) {
+  const gx = new Float32Array(period * period);
+  const gy = new Float32Array(period * period);
+  for (let i = 0; i < gx.length; i++) {
+    const a = rnd() * Math.PI * 2;
+    gx[i] = Math.cos(a);
+    gy[i] = Math.sin(a);
+  }
+  return { gx, gy };
+}
+
+/** Ruído de Perlin PERIÓDICO (a grade dá a volta a cada `period` células): x e y em unidades de célula. */
+function perlinPeriodic({ gx, gy }, period, x, y) {
+  const x0 = Math.floor(x);
+  const y0 = Math.floor(y);
+  const fx = x - x0;
+  const fy = y - y0;
+  const xa = ((x0 % period) + period) % period;
+  const ya = ((y0 % period) + period) % period;
+  const xb = (xa + 1) % period;
+  const yb = (ya + 1) % period;
+  const dot = (ix, iy, dx, dy) => gx[iy * period + ix] * dx + gy[iy * period + ix] * dy;
+  const u = fx * fx * fx * (fx * (fx * 6 - 15) + 10);
+  const v = fy * fy * fy * (fy * (fy * 6 - 15) + 10);
+  const a = dot(xa, ya, fx, fy);
+  const b = dot(xb, ya, fx - 1, fy);
+  const c = dot(xa, yb, fx, fy - 1);
+  const d = dot(xb, yb, fx - 1, fy - 1);
+  return (a + (b - a) * u) + ((c + (d - c) * u) - (a + (b - a) * u)) * v;
+}
+
+/**
+ * Pixels (RGBA, Uint8ClampedArray size x size) do ruído da névoa: três canais de ruído fractal de Perlin
+ * (5 oitavas, R, G e B com sementes diferentes) que REPETEM SEM EMENDA nas quatro bordas. Função pura (não precisa de
+ * canvas), por isso dá para testar em Node. Quem desenha a textura é `mistTexture()`.
+ */
+export function mistNoiseData(size = 256, seed = 11) {
+  const OCTAVES = 5;
+  const BASE = 4; // células na 1ª oitava; dobra a cada oitava (4, 8, 16, 32, 64)
+  let amps = 0;
+  for (let o = 0; o < OCTAVES; o++) amps += Math.pow(0.5, o);
+  const data = new Uint8ClampedArray(size * size * 4);
+  for (let ch = 0; ch < 3; ch++) {
+    const rnd = seededRandom(seed + ch * 101);
+    const tables = [];
+    for (let o = 0; o < OCTAVES; o++) tables.push(gradientTable(BASE << o, rnd));
+    for (let py = 0; py < size; py++) {
+      for (let px = 0; px < size; px++) {
+        let v = 0;
+        for (let o = 0; o < OCTAVES; o++) {
+          const period = BASE << o;
+          v += Math.pow(0.5, o) * perlinPeriodic(tables[o], period, (px / size) * period, (py / size) * period);
+        }
+        const n = 0.5 + (v / amps) * 1.15; // Perlin 2D fica ~ em ±0,5: abre para usar a faixa 0..1
+        data[(py * size + px) * 4 + ch] = Math.max(0, Math.min(255, Math.round(n * 255)));
+      }
+    }
+  }
+  for (let i = 3; i < data.length; i += 4) data[i] = 255;
+  return data;
+}
+
+/**
+ * Textura do ruído da névoa (256 x 256, repete sem emenda; R, G e B são ruídos diferentes, é dado, não cor).
+ * Gerada uma vez por código. null sem canvas.
+ */
+export function mistTexture(size = 256) {
+  const tex = makeCanvasTexture(size, size, (ctx, w, h) => {
+    const img = ctx.createImageData(w, h);
+    img.data.set(mistNoiseData(w));
+    ctx.putImageData(img, 0, 0);
+  });
+  if (!tex) return null;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.colorSpace = THREE.NoColorSpace; // dado, não cor: sem conversão
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.generateMipmaps = true;
+  tex.anisotropy = 4;
+  return tex;
+}
+
+export default { makeCanvasTexture, glowTexture, foamTexture, netTexture, mistNoiseData, mistTexture };

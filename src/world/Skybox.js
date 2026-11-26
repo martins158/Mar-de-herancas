@@ -14,6 +14,9 @@ import * as THREE from 'three';
  *
  *   // no loop de render, depois de mover a câmera:
  *   skybox.update(camera.position);
+ *
+ *   // névoa (world/SeaFog.js): o horizonte vira a cor da névoa e o céu baixo é lavado por ela
+ *   skybox.setFog(new THREE.Color(0xaebcc6), 0.6);   // 0 = céu de sempre, 1 = névoa cheia
  */
 export class Skybox {
   constructor({
@@ -23,6 +26,7 @@ export class Skybox {
     sunDirection = new THREE.Vector3(50, 80, 30),
     radius = 900, // precisa ser menor que o "far" da câmera (2000)
   } = {}) {
+    this._horizonBase = new THREE.Color(horizonColor); // o horizonte de sempre; a névoa se mistura a ele
     this.material = new THREE.ShaderMaterial({
       side: THREE.BackSide,
       depthWrite: false,
@@ -31,6 +35,8 @@ export class Skybox {
         uTopColor: { value: new THREE.Color(topColor) },
         uHorizonColor: { value: new THREE.Color(horizonColor) },
         uSunDirection: { value: sunDirection.clone().normalize() },
+        uFogColor: { value: new THREE.Color(horizonColor) },
+        uFogAmount: { value: 0 }, // 0 = sem névoa (o céu fica idêntico ao de antes)
       },
       vertexShader: /* glsl */ `
         varying vec3 vDirection;
@@ -43,6 +49,8 @@ export class Skybox {
         uniform vec3 uTopColor;
         uniform vec3 uHorizonColor;
         uniform vec3 uSunDirection;
+        uniform vec3 uFogColor;
+        uniform float uFogAmount;
         varying vec3 vDirection;
 
         void main() {
@@ -51,7 +59,11 @@ export class Skybox {
 
           vec3 color = mix(uHorizonColor, uTopColor, pow(height, 0.6));
 
-          float sun = pow(max(dot(dir, uSunDirection), 0.0), 256.0);
+          // névoa: lava a faixa baixa do céu (e um pouco do céu todo) com a cor dela; sem névoa nada muda
+          float wash = uFogAmount * (1.0 - smoothstep(0.0, 0.2 + 0.5 * uFogAmount, height));
+          color = mix(color, uFogColor, clamp(wash + 0.22 * uFogAmount, 0.0, 1.0));
+
+          float sun = pow(max(dot(dir, uSunDirection), 0.0), 256.0) * (1.0 - 0.85 * uFogAmount);
           color += vec3(1.0, 0.95, 0.8) * sun;
 
           gl_FragColor = vec4(color, 1.0);
@@ -68,6 +80,19 @@ export class Skybox {
   /** Mantém a cúpula centrada na câmera. */
   update(cameraPosition) {
     this.mesh.position.copy(cameraPosition);
+  }
+
+  /**
+   * Névoa: `color` é a cor da névoa cheia e `amount` (0..1) quanto dela há. O horizonte vai da cor de sempre até a da
+   * névoa (para emendar com o mar, que some na cor do fog da cena), a faixa baixa do céu é lavada por ela e o sol
+   * esmaece. amount = 0 devolve exatamente o céu original.
+   */
+  setFog(color, amount) {
+    const a = THREE.MathUtils.clamp(amount, 0, 1);
+    const u = this.material.uniforms;
+    u.uFogColor.value.copy(color);
+    u.uFogAmount.value = a;
+    u.uHorizonColor.value.copy(this._horizonBase).lerp(color, a);
   }
 
   addTo(scene) {
