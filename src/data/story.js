@@ -27,10 +27,21 @@
  *      aparece: cena animada ui/GrandfatherScene.js com as falas `grandfather` (ele chega) e `grandfatherHug`
  *      (o abraço); depois o barco parte com os dois (flag 'grandfather-met').
  *
+ * REFORMULAÇÃO (pescaria com dificuldade crescente; ver FishingSystem, data/fish.js e o main.js):
+ *   - NAUFRÁGIO: a estrutura estranha também é um ponto de pesca. Pescando ali, no meio da espera surge a cena
+ *     `wreckCry` ("me ajude, por favor!"), a pesca é interrompida (flag 'wreck-cry') e só então começa a barra de
+ *     ficar parado para resgatar o Dutra.
+ *   - CABANA: trancada até o jogador "alimentar a casa" (CABIN_FISH_GOAL peixes comuns/incomuns na água da ilha,
+ *     spot 'ilha-lanterna'); sem eles, interagir toca `cabinLocked`. Depois de ler a cabana a água passa a ter só
+ *     os lendários ('ilha-lanterna-lenda'): a tentação do pacto, que marca 'island-fished'.
+ *   - VOLTA AO PORTO: a cena `homecoming` só abre perto do cais (HOME_ARRIVAL_RADIUS), não na borda do aro.
+ *   - ILHA FINAL (ilha do avô): 3 peixes de raridade crescente e o último é sempre lendário (o avô o dá: herança).
+ *   - JOGO LIVRE ('free-play'): o oceano inteiro é pescável, com todas as espécies sorteadas por raridade.
+ *
  * O mar não é aberto 100%: SEA_BOUNDS é uma parede invisível (systems/SeaBounds.js) e,
  * perto dela, o jogo mostra SEA_MESSAGES.wrongWay.
  *
- * Uso: import { FISH_GOAL, FINAL_FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
+ * Uso: import { FISH_GOAL, FINAL_FISH_GOAL, CABIN_FISH_GOAL, HOME_ARRIVAL_RADIUS, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
  */
 
 /** Quantos peixes (de verdade) liberam o próximo ponto. */
@@ -38,6 +49,12 @@ export const FISH_GOAL = 3;
 
 /** Quantos peixes (de verdade) o jogador pesca na água da ilha final antes de o avô aparecer. */
 export const FINAL_FISH_GOAL = 3;
+
+/** Quantos peixes (comuns/incomuns, "o que a casa come") pescados na água da Ilha da Lanterna destrancam a cabana. */
+export const CABIN_FISH_GOAL = 3;
+
+/** Distância (u) do centro do ponto 'porto-casa' (ao lado do cais) para a cena da volta abrir: bem mais perto que o aro. */
+export const HOME_ARRIVAL_RADIUS = 6;
 
 /**
  * Pontos de interesse do mar (aros). `position` = [x, y, z]; `beacon` = luz
@@ -87,12 +104,33 @@ export const SCENES = {
     ],
   },
 
+  // o naufrágio: toca no meio da pesca ali (FishingSystem.onWait). Em seguida a pesca é interrompida
+  // e começa a barra de ficar parado (RescueSystem). RASCUNHO em tom grave.
+  wreckCry: {
+    name: 'Naufrágio',
+    lines: [
+      { speaker: 'Voz rouca', text: 'Ajuda... por favor... AJUDA!' },
+      { speaker: YOU, text: 'A vara quase escapa da minha mão. Aquela estrutura não é uma pedra, nem um tronco. É um casco partido, e há alguém no mastro.' },
+      { speaker: YOU, text: 'Recolho a linha. Preciso chegar perto e ficar firme: se o barco balançar, ele escorrega.' },
+    ],
+  },
+
+  // a cabana trancada: toca ao interagir antes de pescar CABIN_FISH_GOAL peixes na água da ilha
+  cabinLocked: {
+    name: 'Cabana',
+    lines: [
+      { speaker: YOU, text: 'A porta não cede. No batente há um anzol pendurado e um pano encerado, com a letra do vovô.' },
+      { speaker: YOU, text: '"Pesque só o que a casa come." Peixe comum, de panela. Os da lenda ficam onde estão.' },
+      { speaker: YOU, text: 'Alimentar a casa primeiro. Eu sei esperar.' },
+    ],
+  },
+
   // resgate do Capitão Dutra (RASCUNHO em tom grave: o Matheus aprova ou muda; ver o handoff).
   // Falas sem `speaker` são do Dutra; as do jogador usam YOU. Frases curtas, pouca metáfora, silêncio.
   rescue: {
     name: 'Capitão Dutra',
     lines: [
-      { speaker: YOU, text: 'Há um vulto preso ao mastro quebrado, enrolado num cobertor. Não acena. Eu o puxo para dentro do barco antes que a próxima onda venha.' },
+      { speaker: YOU, text: 'O vulto preso ao mastro quebrado, enrolado num cobertor, já gastou a voz que tinha. Eu o puxo para dentro do barco antes que a próxima onda venha.' },
       { text: 'Água.' },
       { speaker: YOU, text: 'Dou o cantil. Ele bebe sem pressa, como quem aprendeu quanto custa cada gole.' },
       { text: 'Esse remendo na sua vela. Conheço a mão que fez. Você é neto do Tobias.' },
@@ -134,7 +172,7 @@ export const SCENES = {
   cabin: {
     name: 'Diário do avô',
     lines: [
-      { speaker: YOU, text: 'A porta cede sem resistência. Dentro, uma mesa, um catre, uma lamparina apagada. E um caderno de capa de lona, aberto, como se ele tivesse acabado de sair.' },
+      { speaker: YOU, text: 'A tranca estala sozinha e a porta cede: a casa comeu, e agora me deixa entrar. Dentro, uma mesa, um catre, uma lamparina apagada. E um caderno de capa de lona, aberto, como se ele tivesse acabado de sair.' },
       { speaker: YOU, text: 'Reconheço o "g" antes de ler qualquer palavra.' },
       { text: '"Achei a ilha por erro, numa noite sem lua. A luz já estava acesa. Não havia ninguém. Não perguntei quem a acende. Tive medo da resposta."' },
       { text: '"Todo peixe do nosso porto nasce nesta água. Contei por três anos antes de acreditar. O que a rede leva daqui, o mar não repõe."' },
@@ -143,7 +181,7 @@ export const SCENES = {
       { text: '"Se você leu até aqui, o mar deixou você chegar. Não sei se é um convite ou um aviso."' },
       { text: '"Não vou dizer o que fazer. Só peço que decida sabendo o preço."' },
       { speaker: YOU, text: 'Fecho o caderno. Calar custa o porto. Contar custa a ilha. Eu só queria ajudar. Agora preciso saber o que ajudar quer dizer.' },
-      { speaker: YOU, text: 'Lá fora a água está parada, cheia do que o porto nunca viu. O pacto diz para não lançar a linha aqui. Ninguém vai me impedir.' },
+      { speaker: YOU, text: 'Lá fora a água está parada, cheia do que o porto nunca viu. Três peixes alimentaram a casa. O pacto diz que o resto o mar guarda. Ninguém vai me impedir de lançar a linha de novo.' },
     ],
   },
 
@@ -208,6 +246,7 @@ export const SCENES = {
     name: 'Vovô Tobias',
     lines: [
       { text: 'Você esperou. Eu sabia que esperava.' },
+      { text: 'E aquele peixe grande, o último? Esse o mar te deu. Não é roubo, é herança.' },
       { speaker: YOU, text: 'Vovô. Eu li o caderno. Li o bilhete. Eu pensei que o senhor...' },
       { text: 'Eu sei o que você pensou. Depois a gente conversa sobre tudo: o pacto, o porto, o que cada um de nós carregou calado.' },
       { text: 'Agora me deixa só olhar para você um pouco. Faz tempo que o silêncio é a minha única companhia.' },
@@ -238,11 +277,14 @@ export const OBJECTIVES = {
     title: 'Primeira Boia',
     text: n === 0 ? `Pare o barco e pesque (${fishKey}).` : `Continue pescando (${fishKey}): peixes ${n}/${goal}.`,
   }),
-  goWreck: () => ({ title: 'Luz de socorro', text: 'Uma luz vermelha pisca ao longe: alguém pede ajuda. Siga a bússola.' }),
+  goWreck: () => ({ title: 'Silhueta no mar', text: 'Uma estrutura estranha flutua ao longe, além da boia. Siga a bússola.' }),
+  wreckFish: ({ fishKey }) => ({ title: 'Esperança II', text: `Não é uma ilha, nem uma rocha. Pare o barco e pesque por aqui (${fishKey}): o mar costuma responder a quem espera.` }),
   wreckHere: () => ({ title: 'Esperança II', text: 'Reduza e fique parado perto dos destroços para puxar o náufrago.' }),
   goIsland: () => ({ title: 'Ilha da Lanterna', text: 'Siga a bússola até a luz que nunca apaga.' }),
   goIslandDutra: () => ({ title: 'Ilha da Lanterna', text: 'O Capitão Dutra está a bordo. Siga a bússola até a luz que nunca apaga.' }),
   islandHere: () => ({ title: 'Ilha da Lanterna', text: 'A luz está aqui.' }),
+  // recebem também { cabinN, cabinGoal }: a casa precisa ser alimentada antes de abrir
+  cabinFish: ({ cabinN, cabinGoal, fishKey }) => ({ title: 'Ilha da Lanterna', text: `A cabana está trancada: a casa só abre para quem a alimenta. Pesque aqui (${fishKey}): peixes ${cabinN}/${cabinGoal}.` }),
   cabin: ({ interactKey }) => ({ title: 'Ilha da Lanterna', text: `Há uma cabana na praia. Chegue perto do cais e pressione ${interactKey}.` }),
   goHome: () => ({ title: 'Voltar para casa', text: 'O Capitão Dutra pediu para voltar ao porto. Siga a bússola.' }),
   homeDone: () => ({ title: 'Porto', text: 'Você voltou. Falta decidir o que contar.' }),
@@ -254,4 +296,4 @@ export const OBJECTIVES = {
   islandFish: ({ fishKey }) => ({ title: 'Ilha da Lanterna', text: `A água daqui tem peixes que o porto nunca viu. O pacto diz para não pescar aqui (${fishKey}).` }),
 };
 
-export default { FISH_GOAL, FINAL_FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES };
+export default { FISH_GOAL, FINAL_FISH_GOAL, CABIN_FISH_GOAL, HOME_ARRIVAL_RADIUS, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES };

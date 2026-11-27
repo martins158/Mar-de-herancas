@@ -29,8 +29,19 @@ import { TUTORIAL } from '../data/tutorial.js';
  * soltar, chama tutorial.failed e o treino REPETE com as "dicas de mestre" (retry).
  * Durante as pausas o jogo congela (this._pause) e só o painel responde.
  *
+ * DIFICULDADE E SORTEIO (main.js decide, o sistema aplica):
+ *   difficulty = () => 0..1   nível-base (peixes conhecidos); o tutorial ignora e usa os valores fixos de BASE_TUNE.
+ *                             O nível final soma o bônus da raridade do peixe sorteado (TIER_BONUS) e plan.boost.
+ *                             Nível alto = zona do quicktime menor, ponteiro mais rápido, zona de puxe menor,
+ *                             peixe mais forte e linha que afrouxa mais depressa (ver _computeTune).
+ *   plan = () => null | { tiers?: [...], exclude?: [ids], boost?: n }   regra da PRÓXIMA vaga: só sorteia as faixas
+ *                             listadas, sem repetir `exclude`, e `boost` encarece a luta (ex.: o lendário da ilha final).
+ *   onWait = (segundos) => bool   chamado todo quadro da espera; devolver true interrompe o quicktime (o grito de
+ *                             socorro do naufrágio: a história chama fishing.abort() e abre a fala).
+ *   fishing.abort()           sai do modo de pesca na hora (guarda a vara), sem cartão.
+ *
  * Uso:
- *   const fishing = new FishingSystem({ input, sailor, rig, ui, ocean, boat, keys, tutorial, spotId });
+ *   const fishing = new FishingSystem({ input, sailor, rig, ui, ocean, boat, keys, tutorial, spotId, difficulty, plan, onWait });
  *   // tutorial = { pending, done, failed, attempts } (opcional; ver main.js)
  *   // spotId = ponto de pesca ('primeira-boia'): decide quais peixes aparecem (data/fish.js)
  *   // onCatch = chamado a cada peixe/achado pescado; pode devolver um texto para o cartão
@@ -77,12 +88,38 @@ const REEL = {
 };
 
 
+// bônus de dificuldade por raridade (somado ao nível-base): o lendário luta como um chefe
+const TIER_BONUS = { achado: -0.15, comum: 0, incomum: 0.06, raro: 0.12, lendario: 0.12 };
+
+// valores fixos = os de antes (o tutorial e o treino repetido usam estes)
+const BASE_TUNE = {
+  qteWidth: QTE.zoneWidth,
+  qteSpeed: QTE.speed,
+  maxPasses: QTE.maxPasses,
+  zoneHalf: REEL.zoneHalf,
+  progressRate: REEL.progressRate,
+  progressLoss: REEL.progressLoss,
+  slackLimit: REEL.slackLimit,
+  amp: 1,
+  zoneSpeed: 1,
+};
+
+// teto da dificuldade: difícil, mas justo (nada de chefe impossível)
+const MAX_LEVEL = 0.8;
+
+const lerp = (a, b, t) => a + (b - a) * t;
 const rand = (min, max) => min + Math.random() * (max - min);
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 
 export class FishingSystem {
-  constructor({ input, sailor, rig, ui, ocean = null, boat, keys = null, tutorial = null, spotId = 'primeira-boia', onCatch = null, audio = null }) {
+  constructor({ input, sailor, rig, ui, ocean = null, boat, keys = null, tutorial = null, spotId = 'primeira-boia', onCatch = null, audio = null, difficulty = null, plan = null, onWait = null }) {
     this.audio = audio; // AudioSystem (opcional): sons da pesca
+    this.difficulty = difficulty; // () => 0..1 (peixes conhecidos)
+    this.plan = plan; // () => regra da próxima vaga (faixas, exclusões, bônus)
+    this.onWait = onWait; // (s) => true interrompe a espera
+    this.level = 0; // nível de dificuldade da pescaria atual (0..1), para depuração
+    this._tune = { ...BASE_TUNE };
+    this._plan = null;
     this.onCatch = onCatch; // ({ fish, kg }) => texto extra do cartão (ex.: "Peixes 2/4") ou null
     this._exitAfterResult = false;
     this._pendingResult = null; // cartão de peixe adiado (REEL.catchDelay)
@@ -155,10 +192,24 @@ export class FishingSystem {
     return out;
   }
 
-  /** Sorteia peixe/achado do ponto (raridade: data/fish.js). Lançar mais forte favorece faixas altas. */
+  /**
+   * Sorteia peixe/achado do ponto (raridade: data/fish.js). Lançar mais forte favorece faixas altas.
+   * A vaga pode ser controlada pela história (this.plan): só as faixas pedidas, sem repetir espécies.
+   */
   _pickFish(power) {
+    this._plan = null;
     if (this._tutorialRun) return getFish('tainha'); // o primeiro peixe é sempre uma tainha
-    const pool = fishForSpot(this.spotId);
+    let pool = fishForSpot(this.spotId);
+    const plan = this.plan?.() ?? null;
+    this._plan = plan;
+    if (plan?.exclude?.length) {
+      const fresh = pool.filter((f) => !plan.exclude.includes(f.id));
+      if (fresh.length) pool = fresh;
+    }
+    if (plan?.tiers?.length) {
+      const wanted = pool.filter((f) => plan.tiers.includes(f.tier));
+      if (wanted.length) pool = wanted;
+    }
     const weights = pool.map((f) => {
       const tier = TIERS[f.tier];
       return Math.max(0.05, tier.weight * (f.weight ?? 1) * (1 + (tier.index - 1.5) * (power - 0.5) * 0.9));
@@ -169,6 +220,28 @@ export class FishingSystem {
       if (roll <= 0) return pool[i];
     }
     return pool[0];
+  }
+
+  /** Ajustes de dificuldade desta pescaria (o tutorial usa sempre os valores fixos). */
+  _computeTune(fish) {
+    if (this._tutorialRun) {
+      this.level = 0;
+      return { ...BASE_TUNE };
+    }
+    const base = this.difficulty?.() ?? 0.3;
+    const lv = Math.min(MAX_LEVEL, clamp01(base + (TIER_BONUS[fish.tier] ?? 0) + (this._plan?.boost ?? 0)));
+    this.level = lv;
+    return {
+      qteWidth: lerp(0.34, 0.13, lv),
+      qteSpeed: lerp(0.8, 1.7, lv),
+      maxPasses: lv > 0.8 ? 2 : 3,
+      zoneHalf: lerp(0.14, 0.07, lv),
+      progressRate: lerp(0.115, 0.07, lv),
+      progressLoss: lerp(0.03, 0.07, lv),
+      slackLimit: lerp(1.7, 0.9, lv),
+      amp: lerp(0.8, 1.15, lv),
+      zoneSpeed: lerp(0.8, 1.6, lv),
+    };
   }
 
   // ---------- pausa (tutorial) ----------
@@ -346,6 +419,8 @@ export class FishingSystem {
       return;
     }
 
+    if (this.onWait?.(this._timer)) return; // a história interrompe a espera (ex.: o pedido de socorro)
+
     if (!this._nibbled && this._timer >= this._nibbleAt) {
       this._nibbled = true;
       this.rig.nibble();
@@ -357,7 +432,9 @@ export class FishingSystem {
   // ---------- quicktime ----------
 
   _startQte() {
-    const half = QTE.zoneWidth / 2;
+    this._fish = this._pickFish(this._power);
+    this._tune = this._computeTune(this._fish);
+    const half = this._tune.qteWidth / 2;
     this._qte = {
       zoneCenter: rand(0.2 + half, 0.8 - half),
       pointer: 0,
@@ -365,11 +442,10 @@ export class FishingSystem {
       passes: 0,
       tutorial: this._tutorialRun,
     };
-    this._fish = this._pickFish(this._power);
     this.rig.bite();
     this.sailor.jerk();
     this.ui.showGauge('qte');
-    this.ui.setGauge({ pointer: 0, zoneCenter: this._qte.zoneCenter, zoneWidth: QTE.zoneWidth });
+    this.ui.setGauge({ pointer: 0, zoneCenter: this._qte.zoneCenter, zoneWidth: this._tune.qteWidth });
     this.ui.setHint(
       this._tutorialRun ? 'Peixe fisgou! Olhe o ponteiro...' : `Peixe fisgou! Aperte ${this.keys.fish()} com o ponteiro na zona verde!`
     );
@@ -406,14 +482,14 @@ export class FishingSystem {
       return;
     }
     // o ponteiro vai e volta pela barra inteira (um pouco mais rápido a cada ida e volta)
-    const speed = QTE.speed * (1 + q.passes * 0.12);
+    const speed = this._tune.qteSpeed * (1 + q.passes * 0.12);
     q.pointer += q.dir * speed * delta;
     if (q.pointer >= 1) { q.pointer = 1; q.dir = -1; q.passes += 1; }
     if (q.pointer <= 0) { q.pointer = 0; q.dir = 1; q.passes += 1; }
     this.ui.setGauge({ pointer: q.pointer });
 
     if (this.input.consumeFishPress()) {
-      const half = QTE.zoneWidth / 2;
+      const half = this._tune.qteWidth / 2;
       const offset = Math.abs(q.pointer - q.zoneCenter);
       if (offset <= half) {
         const quality = 1 - offset / half; // 1 = no centro
@@ -426,7 +502,7 @@ export class FishingSystem {
       return;
     }
 
-    if (q.passes >= QTE.maxPasses) {
+    if (q.passes >= this._tune.maxPasses) {
       this.ui.flash('DEVAGAR DEMAIS!', 'miss');
       this._finish(false, 'Demorou demais: o peixe escapou levando a isca.');
     }
@@ -438,7 +514,7 @@ export class FishingSystem {
     this.rig.endBite();
     const fish = this._fish;
     const tut = this._tutorialRun;
-    const zoneHalf = tut ? REEL.tutorialZoneHalf : REEL.zoneHalf;
+    const zoneHalf = tut ? REEL.tutorialZoneHalf : this._tune.zoneHalf;
     this._reel = {
       needle: 0.5,
       velocity: 0,
@@ -447,15 +523,18 @@ export class FishingSystem {
       force: 0,
       forceTarget: 0,
       forceTimer: 0.6,
-      amplitude: (0.55 + 0.45 * fish.strength) * (tut ? 0.7 : 1),
+      amplitude: (0.55 + 0.45 * fish.strength) * (tut ? 0.7 : this._tune.amp),
       startDistance: this._castDistance,
       startLateral: this._cast?.lateral ?? 0,
       zoneHalf,
       zone: { center: 0.5, target: 0.5, vel: 0, timer: 0.9 }, // a zona de puxe anda sozinha
-      zoneSpeed: tut ? 0.6 : 1,
+      zoneSpeed: tut ? 0.6 : this._tune.zoneSpeed,
       waitRelease: false, // depois de uma pausa, só vale quando soltar a tecla
       tutorial: tut,
       dangerShown: false,
+      progressRate: this._tune.progressRate,
+      progressLoss: this._tune.progressLoss,
+      slackLimit: this._tune.slackLimit,
     };
     this.ui.showGauge('reel');
     this.ui.setGauge({ zoneCenter: 0.5, zoneWidth: zoneHalf * 2, pointer: 0.5, fishX: 0.5, danger: 0 });
@@ -519,13 +598,13 @@ export class FishingSystem {
 
     const inZone = Math.abs(r.needle - z.center) <= r.zoneHalf;
     if (inZone) {
-      r.progress += REEL.progressRate * delta;
+      r.progress += r.progressRate * delta;
       r.slack = Math.max(0, r.slack - 2 * delta);
     } else {
-      r.progress = Math.max(0, r.progress - REEL.progressLoss * delta);
+      r.progress = Math.max(0, r.progress - r.progressLoss * delta);
       r.slack += delta * (atLimit ? 2.5 : 1);
     }
-    const danger = clamp01(r.slack / REEL.slackLimit);
+    const danger = clamp01(r.slack / r.slackLimit);
 
     // visual
     const distance = THREE.MathUtils.lerp(BOAT_REEL_DISTANCE, r.startDistance, 1 - r.progress);
@@ -551,7 +630,7 @@ export class FishingSystem {
 
     if (r.progress >= 1) {
       this._finish(true);
-    } else if (r.slack >= REEL.slackLimit) {
+    } else if (r.slack >= r.slackLimit) {
       this._finish(false, 'A linha ficou frouxa: a isca soltou e o peixe levou.');
     } else if (r.tutorial && !r.dangerShown && r.slack > 0.35) {
       r.dangerShown = true; // segunda pausa do tutorial: o que acontece fora da zona
@@ -649,6 +728,23 @@ export class FishingSystem {
       this.ui.hideAll();
       this._setPhase('off');
     }
+  }
+
+  /** Sai do modo de pesca na hora (sem cartão): guarda a vara. Usado pela história (o pedido de socorro do naufrágio). */
+  abort() {
+    if (!this.active) return;
+    this._pause = null;
+    this._pendingResult = null;
+    this._exitAfterResult = false;
+    this._timeScale = 1;
+    this.rig.endBite();
+    this.rig.hide();
+    this.ui.hideAll();
+    this.sailor.setCrank(false);
+    this.sailor.setTension(0);
+    this.sailor.setMode('ready');
+    this.sailor.putAway();
+    this._setPhase('putaway');
   }
 
   dispose() {

@@ -26,7 +26,8 @@ import { FishingSystem } from './systems/FishingSystem.js';
 import { BoatCollider } from './systems/BoatCollider.js';
 import { FishingUI } from './ui/FishingUI.js';
 import { dampFactor } from './utils/MathUtils.js';
-import { FISH_GOAL, FINAL_FISH_GOAL, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
+import { FISH_GOAL, FINAL_FISH_GOAL, CABIN_FISH_GOAL, HOME_ARRIVAL_RADIUS, POINTS, RESCUE, SEA_BOUNDS, SEA_MESSAGES, SCENES, OBJECTIVES } from './data/story.js';
+import { FISH } from './data/fish.js';
 import { SEA_ITEMS, ITEMS_BY_ID } from './data/items.js';
 import { SeaItems } from './world/SeaItems.js';
 import { Shipwreck } from './world/Shipwreck.js';
@@ -48,6 +49,11 @@ import { EndScreen } from './ui/EndScreen.js';
  * PAUSA: Esc (InputSystem.consumePause) abre o menu de pausa (MainMenu em modo 'pause': Continuar · Configurações)
  * em qualquer fase menos no menu inicial e durante um fade; Esc de novo volta das Configurações ao menu e do menu ao jogo.
  * Pausado, o loop não atualiza nada, o som é suspenso (audio.setPaused) e o relógio do jogo não conta o tempo parado.
+ *
+ * PESCARIA (dificuldade crescente): difficultyLevel/fishPlan (acima do FishingSystem) usam o diário (espécies conhecidas) e a etapa:
+ * Primeira Boia (comum → incomum), naufrágio (pescar ali faz surgir o pedido de socorro: 'wreck-cry'), água da Ilha da
+ * Lanterna (3 peixes 'cabin-fish-N' destrancam a cabana; depois da cabana só lendários), Ilha Final (3º peixe lendário)
+ * e jogo livre ('free-play': spot 'livre', oceano todo, todas as espécies). A volta ao porto só abre perto do cais.
  *
  * Fluxo do jogo (GameState.phase):
  *   'menu'    → oceano desfocado por trás do menu inicial
@@ -162,6 +168,38 @@ const finalFishCount = () => {
   for (let i = 1; i <= FINAL_FISH_GOAL; i++) if (gameState.hasFlag(`final-fish-${i}`)) n++;
   return n;
 };
+/** Quantos peixes ("o que a casa come") já foram pescados na água da Ilha da Lanterna (flags 'cabin-fish-N', salvas): destrancam a cabana. */
+const cabinFishCount = () => {
+  let n = 0;
+  for (let i = 1; i <= CABIN_FISH_GOAL; i++) if (gameState.hasFlag(`cabin-fish-${i}`)) n++;
+  return n;
+};
+/** Espécies de verdade que o jogador já conhece (as mesmas do diário). */
+const knownSpeciesIds = () => FISH.filter((f) => !f.junk && (gameState.fishLog[f.id] ?? 0) > 0).map((f) => f.id);
+/**
+ * Nível-base de dificuldade (0..1): sobe com as espécies conhecidas. O tutorial ignora (valores fixos no FishingSystem);
+ * a raridade do peixe e o `boost` do plano somam por cima. Ajuste a olho: 0,12 = piso, +0,6 até CAMPAIGN_SPECIES conhecidas.
+ */
+const CAMPAIGN_SPECIES = 9;
+const difficultyLevel = () => 0.12 + 0.6 * Math.min(knownSpeciesIds().length / CAMPAIGN_SPECIES, 1);
+/**
+ * A regra da PRÓXIMA vaga de pesca (o "aleatório, só que não"): faixas permitidas e, quando dá, só espécies novas.
+ *  - Primeira Boia (antes do bilhete): a 2ª é comum; a 3ª, comum ou incomum (a 1ª é a tainha do treino).
+ *  - Ilha Final: 1º incomum/raro, 2º raro, 3º SEMPRE lendário, com luta um pouco mais dura (boost).
+ *  - o resto (cabana, jogo livre...): sem regra; o pool do ponto (data/fish.js) decide.
+ */
+const fishPlan = () => {
+  const exclude = knownSpeciesIds();
+  if (fishing.spotId === 'ilha-final') {
+    const c = finalFishCount();
+    if (c >= FINAL_FISH_GOAL - 1) return { tiers: ['lendario'], exclude, boost: 0.1 };
+    return { tiers: c === 0 ? ['incomum', 'raro'] : ['raro'], exclude };
+  }
+  if (fishing.spotId === 'primeira-boia' && !gameState.hasFlag('note-found')) {
+    return { tiers: gameState.fishCaught <= 1 ? ['comum'] : ['comum', 'incomum'], exclude };
+  }
+  return null;
+};
 const SPOT_RADIUS = spot.radius; // o mesmo raio do aro (PointsOfInterest)
 
 // naufrágio do Esperança II (aparece depois do bilhete) e o resgate do Capitão Dutra
@@ -208,10 +246,10 @@ const keyName = (action) => formatKey(settings.keymap[action].find(Boolean));
 // cartão de objetivo do HUD: textos em data/story.js (a assinatura inclui o nº de peixes)
 let currentObjective = null;
 function setObjective(key) {
-  const signature = key ? `${key}:${gameState.fishCaught}:${finalFishCount()}` : null;
+  const signature = key ? `${key}:${gameState.fishCaught}:${finalFishCount()}:${cabinFishCount()}` : null;
   if (signature === currentObjective) return;
   currentObjective = signature;
-  const data = key ? OBJECTIVES[key]({ n: gameState.fishCaught, goal: FISH_GOAL, finalN: finalFishCount(), finalGoal: FINAL_FISH_GOAL, fishKey: keyName('fish'), interactKey: keyName('interact') }) : null;
+  const data = key ? OBJECTIVES[key]({ n: gameState.fishCaught, goal: FISH_GOAL, finalN: finalFishCount(), finalGoal: FINAL_FISH_GOAL, cabinN: cabinFishCount(), cabinGoal: CABIN_FISH_GOAL, fishKey: keyName('fish'), interactKey: keyName('interact') }) : null;
   hud.setObjective(data?.title ?? null, data?.text ?? null);
 }
 
@@ -272,18 +310,39 @@ captain.setVisible(gameState.hasFlag('dutra-rescued'));
 const fishUI = new FishingUI();
 const rig = new FishingRig({ ocean });
 rig.addTo(sceneManager.scene);
+let fishingAtWreck = false; // a pescaria em andamento é no naufrágio (o pedido de socorro a interrompe)
 let fishingAtFinal = false; // a pescaria em andamento é na água da ilha final (os peixes de lá contam para o avô aparecer)
 const fishing = new FishingSystem({
   input, sailor, rig, ui: fishUI, ocean, boat: player.mesh, audio,
   keys: { fish: () => keyName('fish'), stow: () => keyName('stow') },
   spotId: 'primeira-boia',
+  difficulty: difficultyLevel, // sobe com as espécies conhecidas
+  plan: fishPlan, // faixas de raridade de cada vaga
+  onWait: (seconds) => wreckWait(seconds), // o pedido de socorro no naufrágio
   // cada peixe de verdade conta para a meta; no último, o bilhete do avô
   onCatch: ({ fish }) => {
     const n = gameState.recordCatch(fish); // o diário guarda tudo; só peixe de verdade conta para a meta
+    if (fishingAtWreck && !gameState.hasFlag('wreck-cry')) {
+      // rede de segurança: se o peixe fisgou antes do grito (ou o FishingSystem não tem onWait), o pedido de socorro vem agora
+      gameState.setFlag('wreck-cry');
+      fishingAtWreck = false;
+      fishing.endSessionAfterResult(); // sai da pesca depois do cartão
+      pendingScene = 'wreckCry';
+      return fish.junk ? null : 'Alguém pede socorro...';
+    }
     if (fish.junk) return null;
-    if (fish.tier === 'lendario') {
-      gameState.setFlag('island-fished'); // pescou na água da ilha (quebrou o pacto): vai pesar no final
+    if (fishing.spotId === 'livre') return null; // jogo livre: sem metas nem flags da história
+    if (fishing.spotId === 'ilha-lanterna-lenda') {
+      gameState.setFlag('island-fished'); // pescou o que o mar guarda (quebrou o pacto): vai pesar no final
       return 'Ilha da Lanterna';
+    }
+    if (fishing.spotId === 'ilha-lanterna') {
+      // "o que a casa come": os peixes que destrancam a cabana
+      const c = cabinFishCount();
+      if (c < CABIN_FISH_GOAL) gameState.setFlag(`cabin-fish-${c + 1}`); // salvo: vale ao recarregar com ?manter
+      const total = Math.min(c + 1, CABIN_FISH_GOAL);
+      if (total >= CABIN_FISH_GOAL) fishing.endSessionAfterResult(); // a casa está alimentada: sai da pesca
+      return `A casa ${total}/${CABIN_FISH_GOAL}`;
     }
     if (fishingAtFinal && gameState.hasFlag('final-reached') && !gameState.hasFlag('grandfather-met')) {
       const c = finalFishCount();
@@ -306,6 +365,19 @@ const fishing = new FishingSystem({
     attempts: () => gameState.tutorialAttempts('fishing'),
   },
 });
+
+/**
+ * Pescando no naufrágio: a estrutura estranha pede socorro no meio da espera. Chamada todo quadro pelo FishingSystem;
+ * devolve true para interromper a pesca (a cena `wreckCry` toca quando a vara estiver guardada e a barra de resgate começa).
+ */
+function wreckWait(seconds) {
+  if (!fishingAtWreck || seconds < 2.6 || gameState.hasFlag('wreck-cry')) return false;
+  gameState.setFlag('wreck-cry'); // salvo: o resgate passa a valer
+  fishingAtWreck = false;
+  fishing.abort();
+  pendingScene = 'wreckCry';
+  return true;
+}
 
 // câmera da pescaria: atrás do barco, olhando para o lado do lançamento (boreste)
 const FISH_CAM_OFFSET = new THREE.Vector3(-1.5, 5.5, 11); // local ao barco
@@ -613,7 +685,11 @@ engine.start((delta, rawElapsed) => {
   }
 
   // modo de pesca: o barco fica parado; senão, navega e esbarra nos sólidos
-  if (!fishing.active) {
+  // resgate em andamento (depois do pedido de socorro): dentro do aro o barco fica ancorado, só boiando. Assim a velocidade que
+  // ele trazia da pesca não o leva para fora do aro nem impede a barra de encher (o resgate exige o barco quase parado)
+  const rescuing =
+    gameState.hasFlag('wreck-cry') && !gameState.hasFlag('dutra-rescued') && distTo(wreckPoint, boatPos) <= wreckPoint.radius;
+  if (!fishing.active && !rescuing) {
     player.update(delta);
     collider.resolve(player.mesh.position, player.mesh.rotation.y);
     bounds.resolve(player.mesh.position); // parede invisível do mar
@@ -626,11 +702,20 @@ engine.start((delta, rawElapsed) => {
   const inIslandWater = islandReached && distTo(island, boatPos) <= island.radius;
   const inFinalWater =
     gameState.hasFlag('final-reached') && !gameState.hasFlag('grandfather-met') && distTo(finalPoint, boatPos) <= finalPoint.radius;
-  const canFish = (inSpot || inIslandWater || inFinalWater) && !fishing.active && !transitioning;
+  // o naufrágio também é ponto de pesca (até o pedido de socorro); no jogo livre o oceano inteiro é pescável
+  const inWreckWater =
+    gameState.hasFlag('note-found') && !gameState.hasFlag('wreck-cry') && !gameState.hasFlag('dutra-rescued') && distTo(wreckPoint, boatPos) <= wreckPoint.radius;
+  const freePlay = gameState.hasFlag('free-play');
+  const canFish = (freePlay || inSpot || inIslandWater || inFinalWater || inWreckWater) && !fishing.active && !transitioning;
   if (canFish) {
     if (input.consumeFishPress()) {
-      fishing.spotId = inIslandWater ? 'ilha-lanterna' : 'primeira-boia'; // decide os peixes (data/fish.js); a ilha final usa os da Primeira Boia
-      fishingAtFinal = inFinalWater && !inIslandWater;
+      // decide os peixes (data/fish.js): jogo livre = tudo; ilha = a casa (antes da cabana) ou os lendários (depois); naufrágio usa os da boia
+      fishingAtWreck = !freePlay && inWreckWater;
+      fishingAtFinal = !freePlay && inFinalWater && !inIslandWater;
+      fishing.spotId = freePlay ? 'livre'
+        : inIslandWater ? (gameState.hasFlag('cabin-read') ? 'ilha-lanterna-lenda' : 'ilha-lanterna')
+        : fishingAtFinal ? 'ilha-final'
+        : 'primeira-boia';
       fishing.start();
     }
   } else if (!fishing.active) {
@@ -643,16 +728,21 @@ engine.start((delta, rawElapsed) => {
   const nearCabin =
     islandReached && !fishing.active && !transitioning &&
     Math.hypot(boatPos.x - landing.x, boatPos.z - landing.z) <= landing.radius;
+  const cabinLocked = !gameState.hasFlag('cabin-read') && cabinFishCount() < CABIN_FISH_GOAL;
   if (nearCabin) {
     if (input.consumeInteract()) {
       input.reset();
       hud.setPrompt(null);
-      cabinScene.open(); // o interior da cabana aparece por baixo do diário
-      audio.play('door');
-      playScene('cabin', () => {
-        cabinScene.close();
-        gameState.setFlag('cabin-read');
-      });
+      if (cabinLocked) {
+        playScene('cabinLocked'); // a casa precisa ser alimentada primeiro
+      } else {
+        cabinScene.open(); // o interior da cabana aparece por baixo do diário
+        audio.play('door');
+        playScene('cabin', () => {
+          cabinScene.close();
+          gameState.setFlag('cabin-read');
+        });
+      }
     }
   } else if (!fishing.active) {
     input.consumeInteract(); // descarta toques soltos para não abrirem a cabana depois
@@ -660,7 +750,7 @@ engine.start((delta, rawElapsed) => {
   const nearWall = !fishing.active && bounds.isNear(boatPos); // perto da parede invisível: rumo errado
   hud.setPrompt(
     nearWall && !dialogue.isOpen ? SEA_MESSAGES.wrongWay
-      : nearCabin && !dialogue.isOpen ? `Pressione ${keyName('interact')} para entrar na cabana`
+      : nearCabin && !dialogue.isOpen ? `Pressione ${keyName('interact')} para ${cabinLocked ? 'examinar a cabana' : 'entrar na cabana'}`
       : canFish && !dialogue.isOpen ? `Pressione ${keyName('fish')} para pescar` : null
   );
 
@@ -700,6 +790,8 @@ engine.start((delta, rawElapsed) => {
         gameState.setFlag('note-found');
         applyStage();
       });
+    } else if (id === 'wreckCry') {
+      playScene('wreckCry'); // depois dela a barra de resgate começa (flag 'wreck-cry' já ligada)
     } else if (id === 'dutraHome') {
       playScene('dutraHome', () => {
         gameState.setFlag('dutra-home'); // a bússola passa para o porto
@@ -711,7 +803,7 @@ engine.start((delta, rawElapsed) => {
   }
 
   // resgate do Capitão Dutra: parado dentro do aro do naufrágio
-  if (gameState.hasFlag('note-found') && !gameState.hasFlag('dutra-rescued') && !fishing.active && !transitioning) {
+  if (gameState.hasFlag('note-found') && gameState.hasFlag('wreck-cry') && !gameState.hasFlag('dutra-rescued') && !fishing.active && !transitioning) {
     const r = rescue.update(delta, boatPos, boatSpeed);
     if (r.inside) rescueBar.show(r);
     else rescueBar.hide();
@@ -745,7 +837,7 @@ engine.start((delta, rawElapsed) => {
   }
 
   // chegou ao porto com o Dutra a bordo: a cena da volta (cais animado por baixo das falas)
-  if (target === homePoint && inTarget && !gameState.hasFlag('home-returned') && !fishing.active && !dialogue.isOpen && !transitioning) {
+  if (target === homePoint && distTo(homePoint, boatPos) <= HOME_ARRIVAL_RADIUS && !gameState.hasFlag('home-returned') && !fishing.active && !dialogue.isOpen && !transitioning) {
     homeScene.open();
     playScene('homecoming', () => {
       homeScene.close();
@@ -758,9 +850,9 @@ engine.start((delta, rawElapsed) => {
   let objective = null;
   if (!fishing.active) {
     if (gameState.hasFlag('note-found')) {
-      if (!gameState.hasFlag('dutra-rescued')) objective = inTarget ? 'wreckHere' : 'goWreck';
+      if (!gameState.hasFlag('dutra-rescued')) objective = inTarget ? (gameState.hasFlag('wreck-cry') ? 'wreckHere' : 'wreckFish') : 'goWreck';
       else if (!gameState.hasFlag('island-reached')) objective = inTarget ? 'islandHere' : 'goIslandDutra';
-      else if (!gameState.hasFlag('cabin-read')) objective = 'cabin';
+      else if (!gameState.hasFlag('cabin-read')) objective = cabinFishCount() < CABIN_FISH_GOAL ? 'cabinFish' : 'cabin';
       else if (!gameState.hasFlag('home-returned')) objective = 'goHome';
       else if (gameState.hasFlag('grandfather-met')) objective = gameState.hasFlag('free-play') ? null : 'finalDone'; // no jogo livre o cartão some
       else objective = gameState.hasFlag('final-reached') ? 'finalFish' : 'goFinal';
@@ -775,7 +867,8 @@ engine.start((delta, rawElapsed) => {
   ocean.setPetrol(petrol);
 
   // bússola: aponta para o destino atual (some enquanto pesca e dentro do aro)
-  const showCompass = !fishing.active && !inTarget && !gameState.hasFlag('grandfather-met');
+  const arrivedAtTarget = target === homePoint ? distTo(homePoint, boatPos) <= HOME_ARRIVAL_RADIUS : inTarget; // a do porto só some bem perto do cais
+  const showCompass = !fishing.active && !arrivedAtTarget && !gameState.hasFlag('grandfather-met');
   compass.update(delta, boatPos, showCompass ? target.position : null);
 
   if (fishing.active) {
@@ -862,6 +955,7 @@ if (import.meta.env.DEV) {
         'dev.stage(nome)       salta para uma etapa (dev.stage() lista: ' + STAGES.join(', ') + ')\n' +
         'dev.flag(nome, ...)   liga flags soltas (ex.: final-fish-1)\n' +
         'dev.end()             abre a tela de final\n' +
+        'dev.flag(\'cabin-fish-1\',\'cabin-fish-2\',\'cabin-fish-3\')  destranca a cabana sem pescar\n' +
         'dev.flags()           flags ligadas'
       );
     },
