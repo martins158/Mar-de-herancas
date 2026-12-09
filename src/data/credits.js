@@ -18,7 +18,7 @@ export const END_PAGES = [
     title: 'Obrigado por navegar até aqui',
     lines: [
       'Você seguiu a bússola, ouviu o porto, abriu as garrafas e levou o Dutra de volta para casa. No fim, encontrou o avô.',
-      'Obrigado por jogar. De verdade.',
+      'Obrigado por jogar.',
     ],
   },
   {
@@ -31,8 +31,10 @@ export const END_PAGES = [
   {
     title: 'Quem fez',
     lines: [
-      'Meu nome é Matheus. Pensei a história e a interface, e construí o jogo aos poucos, uma etapa de cada vez.',
-      // Acrescente aqui o que quiser contar de si (cidade, o que você faz, o que o mar significa para você...).
+      'Meu nome é Matheus Martins. Pensei na história e a interface, e construí o jogo aos poucos, uma etapa de cada vez.',
+      'Portfólio do Projeto:', 
+      'https://github.com/martins158/Mar-de-herancas',
+      'https://matheusm.itch.io/mar-de-heranas'
     ],
     // links: [{ label: 'Meu portfólio', url: 'https://...' }, { label: 'Contato', url: 'mailto:...' }],
   },
